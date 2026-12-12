@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">The Battle for Wesnoth</string>
+    <string name="app_name">Wesnoth — Unofficial Port</string>
+    <string name="unofficial_notice">Unofficial port, built from the open-source Battle for Wesnoth. Not affiliated with the Wesnoth project.</string>
 </resources>
