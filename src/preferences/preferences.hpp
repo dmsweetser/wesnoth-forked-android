@@ -34,8 +34,21 @@ class terrain_type;
 
 namespace pref_constants
 {
+// On Android the game window is always the device's fullscreen display, so
+// these minimums serve no window-management purpose there; their only
+// effect is through video::update_framebuffer(), where they cap the
+// maximum pixel scale. A 1280x720 minimum caps FHD+ phones (2400x1080)
+// at pixel scale 1, which draws the desktop UI at 1:1 physical pixels.
+// Relax the minimum on Android so pixel scale 2 becomes reachable there
+// (a 1200x540 logical size at 2400x1080); the "mobile" GUI theme carries
+// layouts authored for that logical size. Desktop values are unchanged.
+#ifdef __ANDROID__
+const int min_window_width  = 1200;
+const int min_window_height = 540;
+#else
 const int min_window_width  = 1280;
 const int min_window_height = 720;
+#endif
 
 const int def_window_width  = 1920;
 const int def_window_height = 1080;
