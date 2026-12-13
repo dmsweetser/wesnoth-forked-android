@@ -27,12 +27,14 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -85,7 +87,9 @@ public class InitActivity extends Activity {
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
 		initMainDataDir();
-		
+
+		seedMobileUiPreferences();
+
 		status = initStatusFile(new File(dataDir, "status.properties"));
 
 		initSettingsMenu();
@@ -244,6 +248,91 @@ public class InitActivity extends Activity {
 			dataDir.mkdir();
 		}
 		Log.d("InitActivity", "Creating " + dataDir);
+	}
+
+	// ------------------------------------------------------------------
+	// Panel ("mobile") UI defaults
+	// ------------------------------------------------------------------
+
+	private static final String MOBILE_UI_MARKER_FILE = ".mobile_ui_migrated";
+
+	/**
+	 * Points the engine at the panel ("mobile") GUI theme and at the
+	 * pixel scale its layouts are authored for (scale 2; the matching
+	 * engine change that makes that scale reachable on Android is unit
+	 * U2 in the port's design notes). The engine's preferences file
+	 * lives in the user data directory, next to the gamedata folder.
+	 *
+	 * Fresh installs get a newly created preferences file. Existing
+	 * installs are migrated exactly once, keyed by a marker file: a
+	 * marker key inside the preferences file itself would not survive,
+	 * since the engine rewrites that file from its known attributes.
+	 * Migrating only once means a theme or scale the user later picks
+	 * in Preferences is never overridden.
+	 */
+	private void seedMobileUiPreferences() {
+		File userDir = getExternalFilesDir(null);
+		if (userDir == null) {
+			return;
+		}
+
+		File prefsFile = new File(userDir, "preferences");
+		File markerFile = new File(userDir, MOBILE_UI_MARKER_FILE);
+		try {
+			if (!prefsFile.exists()) {
+				writeMobileUiPreferences(prefsFile, new ArrayList<String>());
+				markerFile.createNewFile();
+			} else if (!markerFile.exists()) {
+				writeMobileUiPreferences(prefsFile, Files.readAllLines(prefsFile.toPath()));
+				markerFile.createNewFile();
+			}
+		} catch (IOException ioe) {
+			Log.e("InitActivity", "Failed to seed mobile UI preferences", ioe);
+		}
+	}
+
+	/**
+	 * Writes the preferences file with the mobile UI keys set, keeping
+	 * every unrelated existing line untouched. Values use the engine's
+	 * own serialization format (strings quoted, numbers and booleans
+	 * bare), matching what the engine itself writes for these keys.
+	 */
+	private void writeMobileUiPreferences(File prefsFile, List<String> existingLines) throws IOException {
+		Map<String, String> mobileValues = new LinkedHashMap<>();
+		mobileValues.put("gui2_theme", "\"mobile\"");
+		mobileValues.put("pixel_scale", "2");
+		mobileValues.put("auto_pixel_scale", "false");
+
+		StringBuilder out = new StringBuilder();
+		for (String line : existingLines) {
+			if (!isPreferenceLine(line, mobileValues)) {
+				out.append(line).append('\n');
+			}
+		}
+		for (Map.Entry<String, String> entry : mobileValues.entrySet()) {
+			out.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
+		}
+
+		try (FileOutputStream prefsStream = new FileOutputStream(prefsFile)) {
+			prefsStream.write(out.toString().getBytes(StandardCharsets.UTF_8));
+		}
+	}
+
+	/** True if the line assigns one of the given top-level preference keys. */
+	private boolean isPreferenceLine(String line, Map<String, String> keys) {
+		String trimmed = line.trim();
+		for (String key : keys.keySet()) {
+			if (trimmed.startsWith(key)) {
+				int i = key.length();
+				while (i < trimmed.length() && (trimmed.charAt(i) == ' ' || trimmed.charAt(i) == '\t')) {
+					i++;
+				}
+				if (i < trimmed.length() && trimmed.charAt(i) == '=') {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private void initialize() {
