@@ -48,6 +48,19 @@ void mp_method_selection::pre_show()
 	list->set_row_active(static_cast<unsigned>(choice::HOST), false);
 #endif
 
+	// Panel theme ("mobile"): a single tap on a method advances
+	// immediately, rather than the desktop select-then-double-click
+	// contract. This is a per-dialog opt-in keyed on the active theme:
+	// the shared toggle_panel behaviour is not changed, and with any
+	// other theme active this dialog behaves exactly as before. The
+	// connection is made after the initial select_row() calls above so
+	// the programmatic selection does not trigger it.
+	if(prefs::get().gui2_theme() == "mobile") {
+		connect_signal_notify_modified(*list, [this](auto&&...) {
+			get_window()->set_retval(retval::OK);
+		});
+	}
+
 	add_to_tab_order(list);
 	add_to_tab_order(user_widget);
 
