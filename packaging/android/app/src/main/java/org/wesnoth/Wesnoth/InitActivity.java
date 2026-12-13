@@ -67,7 +67,7 @@ import androidx.documentfile.provider.DocumentFile;
 
 public class InitActivity extends Activity {
 	private final static String MANIFEST_URL =
-		"https://sourceforge.net/projects/wesnoth/files/wesnoth/wesnoth-%s/android-data/manifest.txt/download";
+		"https://github.com/dmsweetser/wesnoth-forked-android/releases/download/data-%s/manifest.txt";
 
 	private File dataDir;
 	private Properties status = new Properties();
