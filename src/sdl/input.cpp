@@ -38,6 +38,10 @@ uint32_t get_mouse_state(float* x, float* y)
 	// Translate to game-native coordinates using SDL
 	SDL_RenderCoordinatesFromWindow(video::get_renderer(), *x, *y, x, y);
 
+	// Account for the content inset (Android safe area), matching
+	// the mapping applied to events in the pump.
+	video::adjust_input_for_content_area(*x, *y);
+
 	return buttons;
 }
 

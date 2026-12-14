@@ -227,6 +227,26 @@ point window_size();
 rect input_area();
 
 /**
+ * Returns the area of the game canvas, in logical coordinates, into
+ * which the game image is presented.
+ *
+ * This is equal to game_canvas() unless a display inset applies. On
+ * Android the frame is inset to the window's safe area, with a small
+ * minimum margin, so that no part of the game is drawn under a
+ * display cutout or in the rounded corners of the screen; the
+ * border around the content area is left unpainted.
+ */
+rect content_area();
+
+/**
+ * Maps pointer coordinates from full-canvas logical space (the
+ * space SDL's render coordinate conversion produces) into game
+ * space, accounting for the content_area() inset. A no-op when the
+ * content area is the full canvas.
+ */
+void adjust_input_for_content_area(float& x, float& y);
+
+/**
  * Get the current active pixel scale multiplier.
  * This is equal to output_size() / game_canvas_size().
  * Currently it is always integer, and the same in both dimensions.

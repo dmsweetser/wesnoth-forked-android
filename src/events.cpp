@@ -527,6 +527,25 @@ void pump()
 
 		SDL_ConvertEventToRenderCoordinates(video::get_renderer(), &event);
 
+		// SDL's conversion reports full-canvas coordinates. When a
+		// content inset applies (Android safe area, see
+		// video::content_area), remap pointer positions into the
+		// presented content area so input lines up with the picture.
+		switch(event.type) {
+			case SDL_EVENT_MOUSE_MOTION:
+				video::adjust_input_for_content_area(event.motion.x, event.motion.y);
+				break;
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_BUTTON_UP:
+				video::adjust_input_for_content_area(event.button.x, event.button.y);
+				break;
+			case SDL_EVENT_MOUSE_WHEEL:
+				video::adjust_input_for_content_area(event.wheel.mouse_x, event.wheel.mouse_y);
+				break;
+			default:
+				break;
+		}
+
 #ifdef MOUSE_TOUCH_EMULATION
 		switch (event.type) {
 			// TODO: Implement SDL_MULTIGESTURE. Some day.
