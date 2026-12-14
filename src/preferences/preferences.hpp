@@ -39,12 +39,12 @@ namespace pref_constants
 // effect is through video::update_framebuffer(), where they cap the
 // maximum pixel scale. A 1280x720 minimum caps FHD+ phones (2400x1080)
 // at pixel scale 1, which draws the desktop UI at 1:1 physical pixels.
-// Relax the minimum on Android so pixel scale 2 becomes reachable there
-// (a 1200x540 logical size at 2400x1080); the "mobile" GUI theme carries
+// Relax the minimum on Android so pixel scale 3 becomes reachable there
+// (an 800x360 logical size at 2400x1080); the "mobile" GUI theme carries
 // layouts authored for that logical size. Desktop values are unchanged.
 #ifdef __ANDROID__
-const int min_window_width  = 1200;
-const int min_window_height = 540;
+const int min_window_width  = 800;
+const int min_window_height = 360;
 #else
 const int min_window_width  = 1280;
 const int min_window_height = 720;
