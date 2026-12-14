@@ -255,20 +255,31 @@ public class InitActivity extends Activity {
 	// ------------------------------------------------------------------
 
 	private static final String MOBILE_UI_MARKER_FILE = ".mobile_ui_migrated";
+	private static final String MOBILE_UI_MARKER_FILE_V2 = ".mobile_ui_migrated_v2";
 
 	/**
 	 * Points the engine at the panel ("mobile") GUI theme and at the
-	 * pixel scale its layouts are authored for (scale 2; the matching
-	 * engine change that makes that scale reachable on Android is unit
-	 * U2 in the port's design notes). The engine's preferences file
-	 * lives in the user data directory, next to the gamedata folder.
+	 * pixel scale its layouts are authored for (scale 3 since v3 of
+	 * the panel UI; the matching engine change that makes that scale
+	 * reachable on Android is unit U3-scale in the port's design
+	 * notes). The engine's preferences file lives in the user data
+	 * directory, next to the gamedata folder.
 	 *
-	 * Fresh installs get a newly created preferences file. Existing
-	 * installs are migrated exactly once, keyed by a marker file: a
-	 * marker key inside the preferences file itself would not survive,
-	 * since the engine rewrites that file from its known attributes.
-	 * Migrating only once means a theme or scale the user later picks
-	 * in Preferences is never overridden.
+	 * Seeding is versioned by marker files (a marker key inside the
+	 * preferences file itself would not survive, since the engine
+	 * rewrites that file from its known attributes):
+	 *
+	 * - v2 marker present: seeding already ran; never touch the
+	 *   preferences again, so a theme or scale the user later picks
+	 *   in Preferences is never overridden.
+	 * - v1 marker present (a v2-panel install): the scale bump is
+	 *   compare-and-set -- pixel_scale moves 2 -> 3 only if it is
+	 *   still exactly the value v1 seeded. The theme key is left
+	 *   alone either way: a user who switched back to the default
+	 *   theme is not forced back. The v2 marker is written
+	 *   regardless, so the bump is attempted exactly once.
+	 * - No marker: a fresh install (no preferences file yet) or a
+	 *   pre-panel install gets the full seed.
 	 */
 	private void seedMobileUiPreferences() {
 		File userDir = getExternalFilesDir(null);
@@ -277,18 +288,65 @@ public class InitActivity extends Activity {
 		}
 
 		File prefsFile = new File(userDir, "preferences");
-		File markerFile = new File(userDir, MOBILE_UI_MARKER_FILE);
+		File markerFileV1 = new File(userDir, MOBILE_UI_MARKER_FILE);
+		File markerFileV2 = new File(userDir, MOBILE_UI_MARKER_FILE_V2);
 		try {
+			if (markerFileV2.exists()) {
+				return;
+			}
 			if (!prefsFile.exists()) {
 				writeMobileUiPreferences(prefsFile, new ArrayList<String>());
-				markerFile.createNewFile();
-			} else if (!markerFile.exists()) {
+			} else if (markerFileV1.exists()) {
+				bumpSeededPixelScale(prefsFile, Files.readAllLines(prefsFile.toPath()));
+			} else {
 				writeMobileUiPreferences(prefsFile, Files.readAllLines(prefsFile.toPath()));
-				markerFile.createNewFile();
 			}
+			markerFileV2.createNewFile();
 		} catch (IOException ioe) {
 			Log.e("InitActivity", "Failed to seed mobile UI preferences", ioe);
 		}
+	}
+
+	/**
+	 * The v1 -> v3 scale bump: rewrites the preferences file with
+	 * pixel_scale=3 only if the current value is exactly the "2" the
+	 * v1 seed wrote. Any other value (or a missing key) means the
+	 * user changed it themselves and the file is left byte-identical.
+	 */
+	private void bumpSeededPixelScale(File prefsFile, List<String> existingLines) throws IOException {
+		StringBuilder out = new StringBuilder();
+		boolean bumped = false;
+		for (String line : existingLines) {
+			String value = preferenceValue(line, "pixel_scale");
+			if (!bumped && value != null && value.equals("2")) {
+				out.append("pixel_scale=3\n");
+				bumped = true;
+			} else {
+				out.append(line).append('\n');
+			}
+		}
+		if (!bumped) {
+			return;
+		}
+		try (FileOutputStream prefsStream = new FileOutputStream(prefsFile)) {
+			prefsStream.write(out.toString().getBytes(StandardCharsets.UTF_8));
+		}
+	}
+
+	/** The value a line assigns to the given key, or null if it assigns another. */
+	private String preferenceValue(String line, String key) {
+		String trimmed = line.trim();
+		if (!trimmed.startsWith(key)) {
+			return null;
+		}
+		int i = key.length();
+		while (i < trimmed.length() && (trimmed.charAt(i) == ' ' || trimmed.charAt(i) == '\t')) {
+			i++;
+		}
+		if (i >= trimmed.length() || trimmed.charAt(i) != '=') {
+			return null;
+		}
+		return trimmed.substring(i + 1).trim();
 	}
 
 	/**
@@ -300,7 +358,7 @@ public class InitActivity extends Activity {
 	private void writeMobileUiPreferences(File prefsFile, List<String> existingLines) throws IOException {
 		Map<String, String> mobileValues = new LinkedHashMap<>();
 		mobileValues.put("gui2_theme", "\"mobile\"");
-		mobileValues.put("pixel_scale", "2");
+		mobileValues.put("pixel_scale", "3");
 		mobileValues.put("auto_pixel_scale", "false");
 
 		StringBuilder out = new StringBuilder();
