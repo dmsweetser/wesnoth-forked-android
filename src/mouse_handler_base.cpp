@@ -179,8 +179,12 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 				auto dt = now - touch_timestamp;
 				if (dt > touch_time) {
 					if (!mouse_button_event(event, SDL_BUTTON_RIGHT, loc, true)) {
-						// BUG: This function won't do anything in the game, need right_mouse_up()
-						right_click(event.x, event.y, browse); // show_menu_ = true;
+						// A long-press is a right-click: raise the context
+						// menu the same way a right button release does.
+						// right_click() alone only computes whether a
+						// menu may be shown; right_mouse_up() is what
+						// actually sets show_menu_.
+						right_mouse_up(event.x, event.y, browse);
 					}
 				}
 			} else {
