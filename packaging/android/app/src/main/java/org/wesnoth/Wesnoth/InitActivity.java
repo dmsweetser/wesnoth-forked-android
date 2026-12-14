@@ -155,6 +155,8 @@ public class InitActivity extends Activity {
 			Log.d("Manifest", "Last Modified: " + lastModified);
 			Log.d("Manifest", "Packages: " + packages.toString());
 
+			checkForNewerApk(manifest);
+
 			status.setProperty("manifest.modified", "" + lastModified);
 			Log.d("Manifest", "Fetched and loaded successfully");
 		} catch (Exception e) {
@@ -162,6 +164,64 @@ public class InitActivity extends Activity {
 		}
 		
 		return packages;
+	}
+
+	/**
+	 * APK update notice, modeled on The Survival Game's updater: the
+	 * manifest may carry the latest APK version code (apk.version_code)
+	 * and a download page (apk.url). If the hosted code beats the
+	 * installed one, show a one-off dialog whose button opens the page
+	 * in the browser. The app never downloads or installs an APK
+	 * itself. Absent keys mean no notice, and every failure is silent —
+	 * this must never block the data update or the game start. Runs at
+	 * most once per launch, when readManifest() runs.
+	 */
+	private void checkForNewerApk(Properties manifest) {
+		try {
+			String latestStr = manifest.getProperty("apk.version_code");
+			String apkUrl = manifest.getProperty("apk.url");
+			if (latestStr == null || apkUrl == null) {
+				return;
+			}
+			if (Long.parseLong(latestStr.trim()) <= installedVersionCode()) {
+				return;
+			}
+			final String url = apkUrl.trim();
+			runOnUiThread(() -> {
+				if (isFinishing()) {
+					return;
+				}
+				new AlertDialog.Builder(this)
+					.setTitle("Newer App Available")
+					.setMessage("A newer version of the app itself is available. The game data update alone isn't enough for this one — please download and install the new app, then launch again. Your game data and saves carry over.")
+					.setPositiveButton("Download", (dialog, which) -> {
+						try {
+							Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+							intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+							startActivity(intent);
+						} catch (Exception e) {
+							// no browser: nothing more we can do
+						}
+					})
+					.setNegativeButton("Later", null)
+					.show();
+			});
+		} catch (Exception e) {
+			// Bad manifest values etc.: stay silent, never block startup.
+			Log.d("Manifest", "APK update check skipped: " + e);
+		}
+	}
+
+	private long installedVersionCode() {
+		try {
+			android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+			if (Build.VERSION.SDK_INT >= 28) {
+				return pi.getLongVersionCode();
+			}
+			return pi.versionCode;
+		} catch (Exception e) {
+			return 0;
+		}
 	}
 
 	public void onActivityResult(int reqCode, int resCode, Intent intent) {
