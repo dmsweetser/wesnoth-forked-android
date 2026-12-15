@@ -317,6 +317,7 @@ public class InitActivity extends Activity {
 	private static final String MOBILE_UI_MARKER_FILE = ".mobile_ui_migrated";
 	private static final String MOBILE_UI_MARKER_FILE_V2 = ".mobile_ui_migrated_v2";
 	private static final String MOBILE_UI_MARKER_FILE_V3 = ".mobile_ui_migrated_v3";
+	private static final String MOBILE_UI_MARKER_FILE_V4 = ".mobile_ui_migrated_v4";
 
 	/**
 	 * Points the engine at the panel ("mobile") GUI theme and at the
@@ -355,6 +356,16 @@ public class InitActivity extends Activity {
 	 *   regardless, so the bump is attempted exactly once.
 	 * - No marker: a fresh install (no preferences file yet) or a
 	 *   pre-panel install gets the full seed.
+	 *
+	 * Independently of the panel migrations, the v4 marker gates a
+	 * one-time gameplay seed (v5 of the panel UI): tile_size=100 --
+	 * the engine's own starting-zoom preference, one zoom level above
+	 * the default 72, so units start one step larger -- and
+	 * touch_drag_pans=true, so a finger drag pans the map instead of
+	 * drag-moving a unit (movement stays tap-select, tap-destination).
+	 * Like every migration here it runs exactly once; afterwards the
+	 * engine owns both values (manual zoom changes rewrite tile_size
+	 * itself) and they are never overridden.
 	 */
 	private void seedMobileUiPreferences() {
 		File userDir = getExternalFilesDir(null);
@@ -366,7 +377,18 @@ public class InitActivity extends Activity {
 		File markerFileV1 = new File(userDir, MOBILE_UI_MARKER_FILE);
 		File markerFileV2 = new File(userDir, MOBILE_UI_MARKER_FILE_V2);
 		File markerFileV3 = new File(userDir, MOBILE_UI_MARKER_FILE_V3);
+		File markerFileV4 = new File(userDir, MOBILE_UI_MARKER_FILE_V4);
 		try {
+			if (!markerFileV4.exists()) {
+				List<String> lines = prefsFile.exists()
+						? Files.readAllLines(prefsFile.toPath())
+						: new ArrayList<String>();
+				Map<String, String> gameplayValues = new LinkedHashMap<>();
+				gameplayValues.put("tile_size", "100");
+				gameplayValues.put("touch_drag_pans", "true");
+				writePreferencesValues(prefsFile, lines, gameplayValues);
+				markerFileV4.createNewFile();
+			}
 			if (!markerFileV3.exists()) {
 				if (!prefsFile.exists()) {
 					writeMobileUiPreferences(prefsFile, new ArrayList<String>());
@@ -447,13 +469,23 @@ public class InitActivity extends Activity {
 		mobileValues.put("pixel_scale", "3");
 		mobileValues.put("auto_pixel_scale", "false");
 
+		writePreferencesValues(prefsFile, existingLines, mobileValues);
+	}
+
+	/**
+	 * Writes the preferences file with the given keys set to the given
+	 * values, keeping every unrelated existing line untouched. An
+	 * existing key's line is dropped and the key re-appended with its
+	 * new value; a missing key is simply appended.
+	 */
+	private void writePreferencesValues(File prefsFile, List<String> existingLines, Map<String, String> values) throws IOException {
 		StringBuilder out = new StringBuilder();
 		for (String line : existingLines) {
-			if (!isPreferenceLine(line, mobileValues)) {
+			if (!isPreferenceLine(line, values)) {
 				out.append(line).append('\n');
 			}
 		}
-		for (Map.Entry<String, String> entry : mobileValues.entrySet()) {
+		for (Map.Entry<String, String> entry : values.entrySet()) {
 			out.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
 		}
 
