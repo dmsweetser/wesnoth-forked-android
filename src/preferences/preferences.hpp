@@ -545,6 +545,7 @@ public:
 	PREF_GETTER_SETTER(show_tips, bool, true)
 	PREF_GETTER_SETTER(stop_music_in_background, bool, false)
 	PREF_GETTER_SETTER(tile_size, unsigned, 0)
+	PREF_GETTER_SETTER(touch_drag_pans, bool, false)
 	PREF_GETTER_SETTER(mouse_scrolling, bool, true)
 	PREF_GETTER_SETTER(refresh_rate, int, -1)
 	PREF_GETTER_SETTER(animate_map, bool, true)
@@ -887,6 +888,7 @@ private:
 		prefs_list::pixel_scale,
 		prefs_list::theme,
 		prefs_list::tile_size,
+		prefs_list::touch_drag_pans,
 		prefs_list::vsync,
 		prefs_list::xresolution,
 		prefs_list::yresolution,

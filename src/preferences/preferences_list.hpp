@@ -264,6 +264,8 @@ struct preferences_list_defines
 	ADDPREF(theme)
 	/** hex size used to determine zoom level */
 	ADDPREF(tile_size)
+	/** whether a touch drag pans the map instead of drag-moving a unit */
+	ADDPREF(touch_drag_pans)
 	/** whether to enable accelerated animation speed */
 	ADDPREF(turbo)
 	/** how much to accelerate animation speed */
@@ -525,6 +527,7 @@ struct preferences_list_defines
 		stop_music_in_background,
 		theme,
 		tile_size,
+		touch_drag_pans,
 		turbo,
 		turbo_speed,
 		turn_bell,
