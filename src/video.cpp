@@ -68,7 +68,6 @@ point game_canvas_size_ = {0, 0};
 int pixel_scale_ = 1;
 int max_scale_ = 1;
 rect input_area_ = {};
-rect content_area_ = {};
 
 } // anon namespace
 
@@ -203,63 +202,11 @@ bool update_test_framebuffer()
 	pixel_scale_ = 1;
 	game_canvas_size_ = test_resolution_;
 	input_area_ = {{}, test_resolution_};
-	content_area_ = {{}, test_resolution_};
 
 	// The render texture is always the render target in this case.
 	force_render_target(render_texture_);
 
 	return changed;
-}
-
-/**
- * Computes the logical rect the game image is presented in.
- *
- * On Android the frame is inset from the window edges: the device's
- * safe area (SDL_GetWindowSafeArea, fed by the display cutout
- * insets) keeps content clear of notches and camera holes, and a
- * small minimum margin keeps it out of the rounded corners. The
- * safe area arrives in window coordinates and is converted to
- * logical units, rounding outward so the margin never ends up
- * smaller than the area the device declared safe. On every other
- * platform the content area is the full canvas and presentation is
- * exactly as before.
- */
-static rect compute_content_area(const point& wsize, const point& lsize)
-{
-#ifdef __ANDROID__
-	// Minimum margin per side, in logical units, applied even when
-	// the device reports no cutout at all.
-	constexpr int min_margin = 8;
-
-	if(window && wsize.x > 0 && wsize.y > 0) {
-		// Per-side insets in window coordinates: left, top, right, bottom.
-		int insets[4] = {0, 0, 0, 0};
-		SDL_Rect safe;
-		if(SDL_GetWindowSafeArea(*window, &safe) && safe.w > 0 && safe.h > 0) {
-			insets[0] = std::max(0, safe.x);
-			insets[1] = std::max(0, safe.y);
-			insets[2] = std::max(0, wsize.x - (safe.x + safe.w));
-			insets[3] = std::max(0, wsize.y - (safe.y + safe.h));
-		}
-
-		// Window units -> logical units, rounding up so a fractional
-		// inset still clears the cutout.
-		auto to_logical = [](int units, int axis_window, int axis_logical) {
-			return (units * axis_logical + axis_window - 1) / axis_window;
-		};
-
-		const int left   = std::max(to_logical(insets[0], wsize.x, lsize.x), min_margin);
-		const int top    = std::max(to_logical(insets[1], wsize.y, lsize.y), min_margin);
-		const int right  = std::max(to_logical(insets[2], wsize.x, lsize.x), min_margin);
-		const int bottom = std::max(to_logical(insets[3], wsize.y, lsize.y), min_margin);
-
-		const rect area{left, top, lsize.x - left - right, lsize.y - top - bottom};
-		if(area.w > 0 && area.h > 0) {
-			return area;
-		}
-	}
-#endif
-	return {{}, lsize};
 }
 
 bool update_framebuffer()
@@ -377,11 +324,6 @@ bool update_framebuffer()
 			(active_area.size() * wsize) / osize
 		};
 		LOG_DP << "input area: " << input_area_;
-	}
-
-	content_area_ = compute_content_area(wsize, lsize);
-	if(content_area_ != rect{{}, lsize}) {
-		LOG_DP << "content area: " << content_area_;
 	}
 
 	return changed;
@@ -532,21 +474,6 @@ rect input_area()
 	return input_area_;
 }
 
-rect content_area()
-{
-	return content_area_;
-}
-
-void adjust_input_for_content_area(float& x, float& y)
-{
-	if(content_area_.empty() || content_area_ == rect{{}, game_canvas_size_}) {
-		return;
-	}
-
-	x = (x - content_area_.x) * game_canvas_size_.x / content_area_.w;
-	y = (y - content_area_.y) * game_canvas_size_.y / content_area_.h;
-}
-
 int get_pixel_scale()
 {
 	return pixel_scale_;
@@ -682,18 +609,8 @@ void render_screen()
 	// Clear the window backbuffer before rendering the render texture.
 	SDL_RenderClear(*window);
 
-	// Copy the render texture to the window. When a content inset
-	// applies (see compute_content_area), the frame is presented
-	// inside content_area_ and the cleared border shows around it;
-	// otherwise this is the plain full-window copy.
-	if(content_area_ == rect{{}, game_canvas_size_}) {
-		SDL_RenderTexture(*window, render_texture_, nullptr, nullptr);
-	} else {
-		const SDL_FRect dst{
-			static_cast<float>(content_area_.x), static_cast<float>(content_area_.y),
-			static_cast<float>(content_area_.w), static_cast<float>(content_area_.h)};
-		SDL_RenderTexture(*window, render_texture_, nullptr, &dst);
-	}
+	// Copy the render texture to the window.
+	SDL_RenderTexture(*window, render_texture_, nullptr, nullptr);
 
 	// Finalize and display the frame.
 	SDL_RenderPresent(*window);
