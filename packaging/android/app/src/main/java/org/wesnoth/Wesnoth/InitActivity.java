@@ -316,6 +316,7 @@ public class InitActivity extends Activity {
 
 	private static final String MOBILE_UI_MARKER_FILE = ".mobile_ui_migrated";
 	private static final String MOBILE_UI_MARKER_FILE_V2 = ".mobile_ui_migrated_v2";
+	private static final String MOBILE_UI_MARKER_FILE_V3 = ".mobile_ui_migrated_v3";
 
 	/**
 	 * Points the engine at the panel ("mobile") GUI theme and at the
@@ -329,6 +330,20 @@ public class InitActivity extends Activity {
 	 * preferences file itself would not survive, since the engine
 	 * rewrites that file from its known attributes):
 	 *
+	 * - v3 marker absent: the v4 hardening runs once, ahead of the
+	 *   older migrations below. The v2 compare-and-set bump left
+	 *   installs stranded when their preferences no longer matched
+	 *   the exact seeded values it compared against (a device was
+	 *   seen still running at pixel scale 2 with the default theme,
+	 *   its title screen falling back to the centered layout whose
+	 *   tip text overlaps). So this pass seeds unconditionally:
+	 *   gui2_theme, pixel_scale and auto_pixel_scale are rewritten
+	 *   to the panel values whatever the file currently holds (an
+	 *   existing key's line is replaced in whatever format it was
+	 *   written; a missing key is inserted), and every other line
+	 *   is kept untouched. The v3 and v2 markers are then written,
+	 *   so this pass -- like every migration before it -- runs
+	 *   exactly once and never overrides a choice made afterwards.
 	 * - v2 marker present: seeding already ran; never touch the
 	 *   preferences again, so a theme or scale the user later picks
 	 *   in Preferences is never overridden.
@@ -350,7 +365,18 @@ public class InitActivity extends Activity {
 		File prefsFile = new File(userDir, "preferences");
 		File markerFileV1 = new File(userDir, MOBILE_UI_MARKER_FILE);
 		File markerFileV2 = new File(userDir, MOBILE_UI_MARKER_FILE_V2);
+		File markerFileV3 = new File(userDir, MOBILE_UI_MARKER_FILE_V3);
 		try {
+			if (!markerFileV3.exists()) {
+				if (!prefsFile.exists()) {
+					writeMobileUiPreferences(prefsFile, new ArrayList<String>());
+				} else {
+					writeMobileUiPreferences(prefsFile, Files.readAllLines(prefsFile.toPath()));
+				}
+				markerFileV3.createNewFile();
+				markerFileV2.createNewFile();
+				return;
+			}
 			if (markerFileV2.exists()) {
 				return;
 			}
