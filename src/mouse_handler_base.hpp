@@ -134,6 +134,9 @@ public:
 	/** Called whenever the left mouse drag has "ended". */
 	virtual void left_drag_end(int /*x*/, int /*y*/, const bool /*browse*/);
 
+	/** Called whenever a touch (finger) drag has "ended". Defaults to left_drag_end(). */
+	virtual void touch_drag_end(int x, int y, const bool browse);
+
 	/** Called when the left mouse button is up */
 	virtual void left_mouse_up(int /*x*/, int /*y*/, const bool /*browse*/)
 	{

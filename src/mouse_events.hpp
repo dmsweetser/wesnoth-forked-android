@@ -85,6 +85,8 @@ public:
 
 	void touch_action(const map_location hex, bool browse) override;
 
+	void touch_drag_end(int x, int y, const bool browse) override;
+
 	void select_or_action(bool browse);
 	void select_teleport();
 

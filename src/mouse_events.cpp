@@ -30,6 +30,7 @@
 #include "map/map.hpp"                       // for gamemap
 #include "pathfind/teleport.hpp"             // for get_teleport_locations, etc
 #include "play_controller.hpp"               // for playing_side, set_button_state
+#include "preferences/preferences.hpp"       // for prefs
 #include "replay_helper.hpp"
 #include "scripting/game_lua_kernel.hpp"
 #include "sound.hpp"
@@ -152,7 +153,10 @@ void mouse_handler::touch_motion(int x, int y, const bool browse, bool update, m
 	// Not-so-smooth panning
 	const auto found_unit = find_unit(selected_hex_);
 	bool selected_hex_has_my_unit = found_unit.valid() && found_unit.get_shared_ptr()->side() == side_num_;
-	if((browse || !found_unit.valid()) && is_dragging() && dragging_started_) {
+	// With the touch_drag_pans preference set, a finger drag always pans
+	// the map, even when it starts on (or while) a unit is selected;
+	// touch_drag_end() then keeps the release from becoming a drag-move.
+	if((browse || !found_unit.valid() || prefs::get().touch_drag_pans()) && is_dragging() && dragging_started_) {
 
 		if(gui().map_area().contains(x, y)) {
 			point pos = sdl::get_mouse_location();
@@ -1130,6 +1134,18 @@ void mouse_handler::move_action(bool browse)
 
 		return;
 	}
+}
+
+void mouse_handler::touch_drag_end(int x, int y, const bool browse)
+{
+	if(prefs::get().touch_drag_pans()) {
+		// A finger drag panned the map (see touch_motion); releasing it
+		// must not be treated as a drag-move of the selected unit.
+		// Units are moved by tapping their destination hex instead.
+		return;
+	}
+
+	mouse_handler_base::touch_drag_end(x, y, browse);
 }
 
 void mouse_handler::touch_action(const map_location touched_hex, bool browse)
