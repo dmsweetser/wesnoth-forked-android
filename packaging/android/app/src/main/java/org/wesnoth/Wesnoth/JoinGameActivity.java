@@ -69,6 +69,12 @@ public class JoinGameActivity extends Activity {
 
 	/** Resolved hosts, in the order they were found. Guarded by itself. */
 	private final List<NsdServiceInfo> hosts = new ArrayList<>();
+	/**
+	 * Names reported lost while a resolve for them was still in
+	 * flight, so a late resolve cannot resurrect a dead host.
+	 * A fresh onServiceFound clears the name again. Guarded by hosts.
+	 */
+	private final java.util.Set<String> lostNames = new java.util.HashSet<>();
 	/** Pending NSD resolves; the platform wants these serialized. Guarded by itself. */
 	private final Queue<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
 	private boolean resolving = false;
@@ -185,6 +191,17 @@ public class JoinGameActivity extends Activity {
 		if (discoveryListener == null) {
 			discoveryListener = makeDiscoveryListener();
 		}
+		// Every foregrounding browses afresh: hosts seen by a
+		// previous visit may be gone by now, and mDNS re-reports
+		// the live ones within moments.
+		synchronized (hosts) {
+			hosts.clear();
+			lostNames.clear();
+		}
+		synchronized (resolveQueue) {
+			resolveQueue.clear();
+		}
+		refreshList();
 		discovering = true;
 		try {
 			nsdManager.discoverServices(
@@ -222,6 +239,9 @@ public class JoinGameActivity extends Activity {
 
 			@Override
 			public void onServiceFound(NsdServiceInfo serviceInfo) {
+				synchronized (hosts) {
+					lostNames.remove(serviceInfo.getServiceName());
+				}
 				queueResolve(serviceInfo);
 			}
 
@@ -238,10 +258,11 @@ public class JoinGameActivity extends Activity {
 			@Override
 			public void onStartDiscoveryFailed(String serviceType, int errorCode) {
 				Log.e(TAG, "Discovery start failed (code " + errorCode + ")");
-				discovering = false;
 				discoveryFailed = true;
 				// The platform asks for a matching stop call to
-				// clear its state after a failed start.
+				// clear its state after a failed start;
+				// stopDiscovery() issues it (discovering is still
+				// true here) and releases the multicast lock.
 				stopDiscovery();
 				updateStatus();
 			}
@@ -288,6 +309,10 @@ public class JoinGameActivity extends Activity {
 
 	private void addHost(NsdServiceInfo serviceInfo) {
 		synchronized (hosts) {
+			if (lostNames.contains(serviceInfo.getServiceName())) {
+				// Lost again while its resolve was in flight.
+				return;
+			}
 			for (NsdServiceInfo existing : hosts) {
 				if (existing.getServiceName().equals(serviceInfo.getServiceName())) {
 					return;
@@ -301,6 +326,7 @@ public class JoinGameActivity extends Activity {
 	private void removeHost(String serviceName) {
 		boolean removed = false;
 		synchronized (hosts) {
+			lostNames.add(serviceName);
 			java.util.Iterator<NsdServiceInfo> it = hosts.iterator();
 			while (it.hasNext()) {
 				if (it.next().getServiceName().equals(serviceName)) {
