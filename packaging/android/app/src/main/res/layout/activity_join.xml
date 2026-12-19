@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	android:orientation="vertical"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:padding="20dp">
+
+	<TextView
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:layout_gravity="center_horizontal"
+		android:text="Join Local Game"
+		android:textColor="@color/white"
+		android:textSize="24sp"
+		android:textStyle="bold"/>
+
+	<Space
+		android:layout_width="wrap_content"
+		android:layout_height="12dp"/>
+
+	<TextView
+		android:id="@+id/join_status"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:gravity="center"
+		android:textColor="@color/white"
+		android:textSize="15sp"/>
+
+	<Space
+		android:layout_width="wrap_content"
+		android:layout_height="10dp"/>
+
+	<ListView
+		android:id="@+id/join_list"
+		android:layout_width="match_parent"
+		android:layout_height="0dp"
+		android:layout_weight="1"
+		android:dividerHeight="1dp"/>
+
+	<Space
+		android:layout_width="wrap_content"
+		android:layout_height="12dp"/>
+
+	<TextView
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:text="Or type the host's address:"
+		android:textColor="@color/white"
+		android:textSize="14sp"/>
+
+	<LinearLayout
+		android:orientation="horizontal"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content">
+
+		<EditText
+			android:id="@+id/join_address"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:hint="192.168.1.42"
+			android:inputType="text"
+			android:singleLine="true"
+			android:textColor="@color/white"
+			android:textColorHint="#AAAAAA"/>
+
+		<Button
+			android:id="@+id/join_connect"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:text="Connect"/>
+
+	</LinearLayout>
+
+	<Space
+		android:layout_width="wrap_content"
+		android:layout_height="12dp"/>
+
+	<TextView
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:text="When you pick a game (or press Connect), its address is filled in for you: start the game, choose Multiplayer, and press Connect."
+		android:textColor="@color/white"
+		android:textSize="14sp"/>
+
+	<Space
+		android:layout_width="wrap_content"
+		android:layout_height="16dp"/>
+
+	<Button
+		android:id="@+id/join_back"
+		android:layout_width="wrap_content"
+		android:layout_height="wrap_content"
+		android:layout_gravity="center_horizontal"
+		android:text="Back"/>
+
+</LinearLayout>

@@ -31,8 +31,12 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 
@@ -64,6 +68,15 @@ public class WesnothServerService extends Service {
 	/** wesnothd's hard-coded default port; the stock client's connect dialog defaults to it too. */
 	public static final int PORT = 15000;
 
+	/**
+	 * NSD (mDNS/Bonjour) service type advertised while hosting, so
+	 * another phone on the same Wi-Fi can find this server from the
+	 * "Join Local Game" screen instead of typing its address (LAN
+	 * auto-detect, the Stage 3 follow-up). The join screen browses
+	 * for this exact type; the two must never drift apart.
+	 */
+	public static final String NSD_SERVICE_TYPE = "_wesnothd._tcp";
+
 	private static final int NOTIFICATION_ID = 15000;
 	private static final String CHANNEL_ID = "wesnoth_server";
 
@@ -75,6 +88,11 @@ public class WesnothServerService extends Service {
 
 	private Process serverProcess;
 	private PowerManager.WakeLock wakeLock;
+
+	/** NSD operations are posted to the main thread, whose looper the platform's NSD callbacks expect. */
+	private final Handler mainHandler = new Handler(Looper.getMainLooper());
+	/** Non-null only while an NSD advertisement is registered (or registering). */
+	private volatile NsdManager.RegistrationListener registrationListener;
 
 	public static State getState() {
 		return state;
@@ -166,6 +184,7 @@ public class WesnothServerService extends Service {
 					state = State.RUNNING;
 					detail = "Hosting on port " + PORT;
 					updateNotification();
+					startAdvertising();
 					Log.i(TAG, "wesnothd is accepting connections");
 					return;
 				}
@@ -229,6 +248,7 @@ public class WesnothServerService extends Service {
 			Log.i(TAG, "wesnothd exited on its own (code " + code + ")");
 			state = State.STOPPED;
 			detail = "The server shut down.";
+			stopAdvertising();
 			releaseWakeLock();
 			stopForeground(true);
 			stopSelf();
@@ -245,6 +265,7 @@ public class WesnothServerService extends Service {
 		}
 		state = State.STOPPED;
 		detail = "";
+		stopAdvertising();
 		releaseWakeLock();
 	}
 
@@ -257,6 +278,7 @@ public class WesnothServerService extends Service {
 		if (process != null) {
 			process.destroy();
 		}
+		stopAdvertising();
 		releaseWakeLock();
 		stopForeground(true);
 		stopSelf();
@@ -264,12 +286,14 @@ public class WesnothServerService extends Service {
 
 	@Override
 	public void onDestroy() {
-		// Safety net: never leave a daemon or a wake lock behind.
+		// Safety net: never leave a daemon, a wake lock or an NSD
+		// advertisement behind.
 		stopRequested = true;
 		if (serverProcess != null) {
 			serverProcess.destroy();
 			serverProcess = null;
 		}
+		stopAdvertising();
 		releaseWakeLock();
 		super.onDestroy();
 	}
@@ -295,6 +319,96 @@ public class WesnothServerService extends Service {
 		} catch (IOException e) {
 			return false;
 		}
+	}
+
+	/**
+	 * Advertises the running server over NSD (mDNS) so a second
+	 * phone can discover it from the "Join Local Game" screen
+	 * instead of typing the address. Purely additive: if
+	 * registration fails (an odd router, no mDNS support), hosting
+	 * still works exactly as before via the typed address / QR
+	 * code on the hosting screen, so failures are only logged.
+	 * The advertisement lives exactly as long as the hosting:
+	 * registered here, once the daemon is confirmed listening,
+	 * and withdrawn by stopAdvertising() on every stop path.
+	 */
+	private void startAdvertising() {
+		mainHandler.post(() -> {
+			if (state != State.RUNNING || registrationListener != null) {
+				return;
+			}
+			NsdManager nsd = (NsdManager) getSystemService(NSD_SERVICE);
+			if (nsd == null) {
+				Log.w(TAG, "NSD unavailable; hosting continues without discovery");
+				return;
+			}
+			NsdServiceInfo info = new NsdServiceInfo();
+			info.setServiceName("Wesnoth game on " + deviceLabel());
+			info.setServiceType(NSD_SERVICE_TYPE);
+			info.setPort(PORT);
+			registrationListener = new NsdManager.RegistrationListener() {
+				@Override
+				public void onServiceRegistered(NsdServiceInfo serviceInfo) {
+					Log.i(TAG, "Advertising for discovery as \"" + serviceInfo.getServiceName()
+						+ "\" (" + NSD_SERVICE_TYPE + ")");
+				}
+
+				@Override
+				public void onRegistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {
+					Log.w(TAG, "NSD registration failed (code " + errorCode
+						+ "); hosting continues without discovery");
+					registrationListener = null;
+				}
+
+				@Override
+				public void onServiceUnregistered(NsdServiceInfo serviceInfo) {
+					Log.i(TAG, "Discovery advertisement withdrawn");
+				}
+
+				@Override
+				public void onUnregistrationFailed(NsdServiceInfo serviceInfo, int errorCode) {
+					Log.w(TAG, "NSD unregistration failed (code " + errorCode + ")");
+					registrationListener = null;
+				}
+			};
+			try {
+				nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, registrationListener);
+			} catch (Exception e) {
+				Log.w(TAG, "NSD registration threw; hosting continues without discovery", e);
+				registrationListener = null;
+			}
+		});
+	}
+
+	/** Withdraws the NSD advertisement, if any. Safe to call on every stop path. */
+	private void stopAdvertising() {
+		mainHandler.post(() -> {
+			NsdManager.RegistrationListener listener = registrationListener;
+			registrationListener = null;
+			if (listener == null) {
+				return;
+			}
+			NsdManager nsd = (NsdManager) getSystemService(NSD_SERVICE);
+			if (nsd == null) {
+				return;
+			}
+			try {
+				nsd.unregisterService(listener);
+			} catch (Exception e) {
+				Log.w(TAG, "NSD unregistration threw", e);
+			}
+		});
+	}
+
+	/**
+	 * Short human-friendly label for the advertised service name.
+	 * The phone's model only -- no user or account names, and the
+	 * name is only ever visible on the local network, only while
+	 * hosting.
+	 */
+	private static String deviceLabel() {
+		String model = Build.MODEL;
+		return (model == null || model.trim().isEmpty()) ? "Android phone" : model.trim();
 	}
 
 	private void acquireWakeLock() {

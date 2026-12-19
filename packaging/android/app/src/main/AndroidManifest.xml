@@ -54,6 +54,14 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- LAN auto-detect (Join Local Game): mDNS/NSD packets are
+         multicast, and many phones filter them unless the app
+         holds a WifiManager multicast lock. The lock is taken
+         only while the join screen is open and released when it
+         closes; this is a normal install-time permission with no
+         runtime prompt. NSD itself needs no location or
+         nearby-devices permission. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <!-- Allow downloading to the external storage on Android 5.1 and older -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
@@ -128,6 +136,16 @@
              "Host Local Game" in the launcher menu. -->
         <activity android:name=".HostGameActivity"
             android:label="Host Local Game"
+            android:alwaysRetainTaskState="true"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:screenOrientation="landscape">
+        </activity>
+
+        <!-- LAN auto-detect: the join screen. NSD discovery runs
+             only while this activity is in the foreground. -->
+        <activity android:name=".JoinGameActivity"
+            android:label="Join Local Game"
             android:alwaysRetainTaskState="true"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="false"

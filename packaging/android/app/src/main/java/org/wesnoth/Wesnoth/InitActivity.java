@@ -253,6 +253,14 @@ public class InitActivity extends Activity {
 					// never choose this.
 					startActivity(new Intent(InitActivity.this, HostGameActivity.class));
 					return true;
+				} else if (menuItem.getItemId() == R.id.mnuJoin) {
+					// LAN auto-detect: opens the join screen, which
+					// browses the Wi-Fi for hosted games (NSD) while
+					// it is open and fills in the game's server
+					// address for the picked host. Discovery never
+					// runs unless this screen is opened.
+					startActivity(new Intent(InitActivity.this, JoinGameActivity.class));
+					return true;
 				} else if (menuItem.getItemId() == R.id.mnuClear) {
 					// TODO do the deleting in another thread
 					showClearDataDialog(dataDir);

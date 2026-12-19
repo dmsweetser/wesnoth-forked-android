@@ -4,6 +4,10 @@
         android:title="Host Local Game"
         android:showAsAction="never"/>
     <item
+        android:id="@+id/mnuJoin"
+        android:title="Join Local Game"
+        android:showAsAction="never"/>
+    <item
         android:id="@+id/mnuClear"
         android:title="Clear Gamedata"
         android:showAsAction="never"/>
