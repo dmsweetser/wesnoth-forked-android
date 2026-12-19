@@ -1,0 +1,26 @@
+# wesnothd configuration for the Android port's local-hosting mode.
+#
+# Derived from the repo's data/lan_server.cfg (kept verbatim above the
+# Android additions). At runtime this file is copied by the app to
+#   <filesDir>/wesnothd/wesnothd.cfg
+# and wesnothd is started with:  -c <that path> -p 15000
+# with its working directory set to <filesDir>/wesnothd/.
+#
+# NOTE on fifo_path: the value below is a TEMPLATE. The app must rewrite it
+# at copy time to the device's real filesDir:
+#   fifo_path="<filesDir>/wesnothd/socket"
+# Without a fifo_path override, server::load_config() falls back to the
+# compile-time FIFODIR (/var/run/wesnothd), which does not exist on Android
+# (non-fatal, but noisy and the admin FIFO is unusable).
+#
+# No [user_handler] section: no database / forum auth for LAN play.
+
+motd="Welcome to Wesnoth’s LAN server!
+This server allows *any* Wesnoth version, so make sure all players have clients with compatible versions! Otherwise, you will run into problems.
+This server will automatically shut down after all players have left."
+versions_accepted="*"
+lan_server="60"
+
+# --- Android additions ---
+fifo_path="@FILESDIR@/wesnothd/socket"
+save_replays="false"

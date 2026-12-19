@@ -246,7 +246,14 @@ public class InitActivity extends Activity {
 			PopupMenu settingsMenu = new PopupMenu(InitActivity.this, btnSettings);
 			settingsMenu.getMenuInflater().inflate(R.menu.main_menu, settingsMenu.getMenu());
 			settingsMenu.setOnMenuItemClickListener(menuItem -> {
-				if (menuItem.getItemId() == R.id.mnuClear) {
+				if (menuItem.getItemId() == R.id.mnuHost) {
+					// Stage 3: local PvP hosting (bundled wesnothd).
+					// Opens the hosting screen, which starts the
+					// server service. Nothing runs for users who
+					// never choose this.
+					startActivity(new Intent(InitActivity.this, HostGameActivity.class));
+					return true;
+				} else if (menuItem.getItemId() == R.id.mnuClear) {
 					// TODO do the deleting in another thread
 					showClearDataDialog(dataDir);
 					return true;

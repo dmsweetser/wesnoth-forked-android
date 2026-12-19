@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent">
+
+	<LinearLayout
+		android:orientation="vertical"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:gravity="center_horizontal"
+		android:padding="20dp">
+
+		<TextView
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:text="Host Local Game"
+			android:textColor="@color/white"
+			android:textSize="24sp"
+			android:textStyle="bold"/>
+
+		<Space
+			android:layout_width="wrap_content"
+			android:layout_height="12dp"/>
+
+		<TextView
+			android:id="@+id/host_status"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:gravity="center"
+			android:textColor="@color/white"
+			android:textSize="17sp"/>
+
+		<Space
+			android:layout_width="wrap_content"
+			android:layout_height="10dp"/>
+
+		<TextView
+			android:id="@+id/host_address"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:gravity="center"
+			android:textColor="@color/white"
+			android:textSize="30sp"
+			android:textStyle="bold"/>
+
+		<Space
+			android:layout_width="wrap_content"
+			android:layout_height="10dp"/>
+
+		<ImageView
+			android:id="@+id/host_qr"
+			android:layout_width="240dp"
+			android:layout_height="240dp"
+			android:contentDescription="QR code with this phone's server address"/>
+
+		<Space
+			android:layout_width="wrap_content"
+			android:layout_height="12dp"/>
+
+		<TextView
+			android:id="@+id/host_help"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:textColor="@color/white"
+			android:textSize="14sp"/>
+
+		<Space
+			android:layout_width="wrap_content"
+			android:layout_height="16dp"/>
+
+		<Button
+			android:id="@+id/host_stop"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:text="Stop Hosting"/>
+
+		<Button
+			android:id="@+id/host_done"
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:text="Back to Wesnoth"/>
+
+	</LinearLayout>
+
+</ScrollView>

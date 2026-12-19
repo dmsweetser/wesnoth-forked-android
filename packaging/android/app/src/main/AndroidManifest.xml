@@ -38,6 +38,23 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Local multiplayer hosting (Stage 3). These are only ever
+         exercised when the user chooses "Host Local Game"; a user
+         who never hosts is unaffected. FOREGROUND_SERVICE and its
+         connected-device type let the bundled wesnothd server keep
+         running while the game is played; CHANGE_NETWORK_STATE /
+         CHANGE_WIFI_STATE satisfy the connectedDevice foreground
+         service type's prerequisite list; WAKE_LOCK keeps the
+         server reachable while hosting; POST_NOTIFICATIONS (runtime
+         permission, requested on the hosting screen) lets the
+         hosting notification appear in the drawer. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Allow downloading to the external storage on Android 5.1 and older -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
@@ -63,6 +80,7 @@
     <application android:label="@string/app_name"
         android:icon="@mipmap/wesnoth_icon"
         android:allowBackup="true"
+        android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
         android:hardwareAccelerated="true"
         android:networkSecurityConfig="@xml/network_security_config" >
@@ -103,7 +121,24 @@
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:exported="true">
         </activity>
-        
+
+        <!-- Stage 3 local hosting: the "You're hosting" screen and
+             the foreground service running the bundled wesnothd.
+             Neither is reachable unless the user picks
+             "Host Local Game" in the launcher menu. -->
+        <activity android:name=".HostGameActivity"
+            android:label="Host Local Game"
+            android:alwaysRetainTaskState="true"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:screenOrientation="landscape">
+        </activity>
+
+        <service android:name=".WesnothServerService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice">
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
