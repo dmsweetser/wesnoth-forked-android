@@ -87,6 +87,22 @@ public:
 
 	void touch_drag_end(int x, int y, const bool browse) override;
 
+	/**
+	 * Pan mode (look-around mode): while on, map input only moves the
+	 * camera — taps and drags never select a hex or unit and never issue
+	 * orders. Toggled by the HOTKEY_PAN_MODE command (an on-screen
+	 * checkbox button in the Android theme); off by default and never
+	 * persisted, so every game starts in the normal mode.
+	 */
+	bool pan_mode() const
+	{
+		return pan_mode_;
+	}
+	void set_pan_mode(const bool pan)
+	{
+		pan_mode_ = pan;
+	}
+
 	void select_or_action(bool browse);
 	void select_teleport();
 
@@ -192,6 +208,7 @@ private:
 	bool reachmap_invalid_;
 	bool show_partial_move_;
 	bool teleport_selected_;
+	bool pan_mode_;
 
 	static mouse_handler * singleton_;
 

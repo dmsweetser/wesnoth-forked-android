@@ -78,6 +78,7 @@ public:
 	virtual void move_action() override;
 	virtual void select_and_action() override;
 	virtual void touch_hex() override;
+	virtual void toggle_pan_mode() override;
 	virtual void select_hex() override;
 	virtual void deselect_hex() override;
 	virtual void status_table() override;

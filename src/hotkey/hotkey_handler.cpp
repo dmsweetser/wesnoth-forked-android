@@ -113,6 +113,10 @@ void play_controller::hotkey_handler::touch_hex() {
 	mouse_handler_.touch_action(touched_hex, false);
 }
 
+void play_controller::hotkey_handler::toggle_pan_mode() {
+	mouse_handler_.set_pan_mode(!mouse_handler_.pan_mode());
+}
+
 void play_controller::hotkey_handler::move_action() {
 	mouse_handler_.move_action(browse());
 }
@@ -499,6 +503,8 @@ hotkey::action_state play_controller::hotkey_handler::get_action_state(const hot
 		return hotkey::on_if(prefs::get().minimap_draw_terrain());
 	case hotkey::HOTKEY_ZOOM_DEFAULT:
 		return hotkey::on_if(gui()->get_zoom_factor() == 1.0);
+	case hotkey::HOTKEY_PAN_MODE:
+		return hotkey::on_if(mouse_handler_.pan_mode());
 	case hotkey::HOTKEY_DELAY_SHROUD:
 		return hotkey::on_if(gui()->viewing_team().auto_shroud_updates() == false);
 	default:

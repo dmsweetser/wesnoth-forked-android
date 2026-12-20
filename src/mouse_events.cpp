@@ -78,6 +78,7 @@ mouse_handler::mouse_handler(play_controller& pc)
 	, reachmap_invalid_(false)
 	, show_partial_move_(false)
 	, teleport_selected_(false)
+	, pan_mode_(false)
 	, preventing_units_highlight_(false)
 {
 	singleton_ = this;
@@ -156,13 +157,19 @@ void mouse_handler::touch_motion(int x, int y, const bool browse, bool update, m
 	// With the touch_drag_pans preference set, a finger drag always pans
 	// the map, even when it starts on (or while) a unit is selected;
 	// touch_drag_end() then keeps the release from becoming a drag-move.
-	if((browse || !found_unit.valid() || prefs::get().touch_drag_pans()) && is_dragging() && dragging_started_) {
+	// Pan mode is a stronger form of the same rule: drags only ever pan.
+	if((browse || !found_unit.valid() || prefs::get().touch_drag_pans() || pan_mode_) && is_dragging() && dragging_started_) {
 
+		point pos = sdl::get_mouse_location();
 		if(gui().map_area().contains(x, y)) {
-			point pos = sdl::get_mouse_location();
 			gui().scroll(drag_from_ - pos);
-			drag_from_ = pos;
 		}
+		// Keep the pan anchor on the finger even while it is outside the
+		// map area (e.g. slid over the sidebar). Updating drag_from_ only
+		// inside the map area used to apply the whole distance travelled
+		// outside in a single scroll when the finger re-entered, making
+		// the view leap — often straight into a map corner.
+		drag_from_ = pos;
 		return;
 	}
 
@@ -911,6 +918,11 @@ void mouse_handler::teleport_action()
 
 void mouse_handler::select_or_action(bool browse)
 {
+	if(pan_mode_) {
+		// Pan mode is look-around only: never select, never act.
+		return;
+	}
+
 	if(!pc_.get_map().on_board(last_hex_)) {
 		tooltips::click(drag_from_.x, drag_from_.y);
 		return;
@@ -932,7 +944,12 @@ void mouse_handler::select_or_action(bool browse)
 		select_hex(last_hex_, false);
 	}
 #ifdef __ANDROID__
-	else if (clicked_u && clicked_u->side() != side_num_) {
+	else if (clicked_u && clicked_u->side() != side_num_
+		&& !current_unit_attacks_from(last_hex_).valid()) {
+		// Touch has no hover, so tapping an enemy selects it for
+		// inspection — but only when the selected unit cannot attack
+		// it. When an attack is possible the tap means "attack", so
+		// fall through to move_action() as a mouse click would.
 		select_hex(last_hex_, false);
 	}
 #endif
@@ -944,6 +961,11 @@ void mouse_handler::select_or_action(bool browse)
 
 void mouse_handler::move_action(bool browse)
 {
+	if(pan_mode_) {
+		// Pan mode is look-around only: no moves, no attacks, no orders.
+		return;
+	}
+
 	// Lock whiteboard activation state to avoid problems due to
 	// its changing while an animation takes place.
 	wb::whiteboard_lock wb_lock = pc_.get_whiteboard()->get_activation_state_lock();
@@ -1138,7 +1160,7 @@ void mouse_handler::move_action(bool browse)
 
 void mouse_handler::touch_drag_end(int x, int y, const bool browse)
 {
-	if(prefs::get().touch_drag_pans()) {
+	if(prefs::get().touch_drag_pans() || pan_mode_) {
 		// A finger drag panned the map (see touch_motion); releasing it
 		// must not be treated as a drag-move of the selected unit.
 		// Units are moved by tapping their destination hex instead.
@@ -1150,6 +1172,11 @@ void mouse_handler::touch_drag_end(int x, int y, const bool browse)
 
 void mouse_handler::touch_action(const map_location touched_hex, bool browse)
 {
+	if(pan_mode_) {
+		// Pan mode is look-around only: a tap selects nothing.
+		return;
+	}
+
 	unit_map::iterator unit = find_unit(touched_hex);
 #ifdef __ANDROID__
 	if(touched_hex.valid() && unit.valid() && !unit->get_hidden()) {

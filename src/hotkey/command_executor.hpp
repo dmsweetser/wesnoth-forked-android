@@ -153,6 +153,7 @@ public:
 	virtual void select_and_action() {}
 	virtual void select_teleport() {}
 	virtual void touch_hex() {}
+	virtual void toggle_pan_mode() {}
 	virtual void toggle_accelerated_speed() {}
 	virtual void scroll_up(bool /*on*/) {}
 	virtual void scroll_down(bool /*on*/) {}

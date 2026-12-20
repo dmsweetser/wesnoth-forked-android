@@ -338,6 +338,9 @@ bool command_executor::do_execute_command(const hotkey::ui_command& cmd, bool pr
 	case HOTKEY_TOUCH_HEX:
 		touch_hex();
 		break;
+	case HOTKEY_PAN_MODE:
+		toggle_pan_mode();
+		break;
 	case HOTKEY_ACCELERATED:
 		toggle_accelerated_speed();
 		break;
