@@ -74,6 +74,22 @@ public class InitActivity extends Activity {
 	private File dataDir;
 	private Properties status = new Properties();
 
+	/**
+	 * Download URL of a newer app version found by the latest manifest
+	 * check, or null if the installed app is current. The update
+	 * dialog is NOT shown at the moment the check resolves: the check
+	 * runs on the asset-pipeline thread while downloads/unpacking
+	 * are still going, and an immediately-posted dialog could land
+	 * anywhere in that sequence — including in the same UI-thread
+	 * batch as the transition into the game, i.e. right on top of
+	 * the game's loading screen. Instead the result is recorded
+	 * here and presented by launchWesnoth(), the one point where
+	 * startup has fully finished and the game has not yet started
+	 * loading. Written on the pipeline thread, read on the UI
+	 * thread; volatile for cross-thread visibility.
+	 */
+	private volatile String pendingApkUpdateUrl = null;
+
 	private String toSizeString(long bytes) {
 		return String.format("%4.2f MB", (bytes * 1.0f) / (1e6));
 	}
@@ -167,14 +183,16 @@ public class InitActivity extends Activity {
 	}
 
 	/**
-	 * APK update notice, modeled on The Survival Game's updater: the
+	 * APK update check, modeled on The Survival Game's updater: the
 	 * manifest may carry the latest APK version code (apk.version_code)
 	 * and a download page (apk.url). If the hosted code beats the
-	 * installed one, show a one-off dialog whose button opens the page
-	 * in the browser. The app never downloads or installs an APK
+	 * installed one, record the download page in pendingApkUpdateUrl;
+	 * launchWesnoth() presents the actual dialog once startup has
+	 * finished (see that field's comment for why the dialog must not
+	 * be shown from here). The app never downloads or installs an APK
 	 * itself. Absent keys mean no notice, and every failure is silent —
-	 * this must never block the data update or the game start. Runs at
-	 * most once per launch, when readManifest() runs.
+	 * this must never block the data update or the game start. Runs
+	 * when readManifest() runs.
 	 */
 	private void checkForNewerApk(Properties manifest) {
 		try {
@@ -186,26 +204,12 @@ public class InitActivity extends Activity {
 			if (Long.parseLong(latestStr.trim()) <= installedVersionCode()) {
 				return;
 			}
-			final String url = apkUrl.trim();
-			runOnUiThread(() -> {
-				if (isFinishing()) {
-					return;
-				}
-				new AlertDialog.Builder(this)
-					.setTitle("Newer App Available")
-					.setMessage("A newer version of the app itself is available. The game data update alone isn't enough for this one — please download and install the new app, then launch again. Your game data and saves carry over.")
-					.setPositiveButton("Download", (dialog, which) -> {
-						try {
-							Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-							intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-							startActivity(intent);
-						} catch (Exception e) {
-							// no browser: nothing more we can do
-						}
-					})
-					.setNegativeButton("Later", null)
-					.show();
-			});
+			// Detection only. Presentation is deferred to
+			// launchWesnoth() so the prompt can never appear while
+			// assets are downloading/unpacking or while the game
+			// itself is loading.
+			pendingApkUpdateUrl = apkUrl.trim();
+			Log.d("Manifest", "Newer APK available; notice deferred to launch");
 		} catch (Exception e) {
 			// Bad manifest values etc.: stay silent, never block startup.
 			Log.d("Manifest", "APK update check skipped: " + e);
@@ -636,7 +640,49 @@ public class InitActivity extends Activity {
 		});
 	}
 
+	/**
+	 * Final step of startup, on the UI thread, after the asset
+	 * pipeline has finished and the data check has passed. If the
+	 * manifest check found a newer app version, its dialog is
+	 * presented HERE — on the launcher's finished screen, before
+	 * the game activity exists — and the game starts only once the
+	 * user has answered it. This is the one presentation point
+	 * that can never overlap the game's loading screen or steal
+	 * focus from an in-progress download. "Later" (and dismissing
+	 * the dialog) launches the game as before; "Download" opens
+	 * the download page and does not launch the old build behind
+	 * the browser — the dialog's own text tells the user to
+	 * install the new app and launch again. If opening the page
+	 * fails, the game launches anyway. The pending URL is consumed
+	 * first, so the dialog shows at most once per launch.
+	 */
 	private void launchWesnoth() {
+		final String updateUrl = pendingApkUpdateUrl;
+		if (updateUrl == null) {
+			startWesnothActivity();
+			return;
+		}
+		pendingApkUpdateUrl = null;
+		new AlertDialog.Builder(this)
+			.setTitle("Newer App Available")
+			.setMessage("A newer version of the app itself is available. The game data update alone isn't enough for this one — please download and install the new app, then launch again. Your game data and saves carry over.")
+			.setPositiveButton("Download", (dialog, which) -> {
+				try {
+					Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(updateUrl));
+					intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+					startActivity(intent);
+					finish();
+				} catch (Exception e) {
+					// no browser: fall through to launching the game
+					startWesnothActivity();
+				}
+			})
+			.setNegativeButton("Later", (dialog, which) -> startWesnothActivity())
+			.setOnCancelListener(dialog -> startWesnothActivity())
+			.show();
+	}
+
+	private void startWesnothActivity() {
 		getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 		TextView progressText = findViewById(R.id.download_msg);
 		progressText.setText("Launching Wesnoth...");
