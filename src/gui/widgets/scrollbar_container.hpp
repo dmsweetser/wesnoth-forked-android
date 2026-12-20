@@ -513,6 +513,22 @@ private:
 	rect content_visible_area_;
 
 	/**
+	 * Touch-gesture tracking for swipe-to-scroll. A touch that starts on
+	 * the content also reaches the widget under the finger as a synthetic
+	 * mouse press/release, so a swipe would end as a click on whatever it
+	 * started on (e.g. selecting a listbox row). While a touch gesture
+	 * is in progress its total movement is accumulated in
+	 * touch_gesture_distance_; once it passes the scroll threshold the
+	 * gesture is a scroll, and touch_gesture_scrolled_ makes the next
+	 * left-button click (the synthetic release) be swallowed instead of
+	 * delivered to the content. Mouse input never sets these, so desktop
+	 * click behavior is unchanged.
+	 */
+	bool touch_gesture_active_;
+	int touch_gesture_distance_;
+	bool touch_gesture_scrolled_;
+
+	/**
 	 * Function for the subclasses to do their setup.
 	 *
 	 * This function is called at the end of finalize_setup().
@@ -564,6 +580,10 @@ private:
 	void signal_handler_sdl_wheel_right(const event::ui_event event, bool& handled);
 	void signal_handler_sdl_touch_motion(const event::ui_event event, bool& handled,
                                          const point& position, const point& distance);
+	void signal_handler_sdl_touch_down(const event::ui_event event, bool& handled,
+                                       const point& position);
+	void signal_handler_sdl_touch_up(const event::ui_event event, bool& handled);
+	void signal_handler_swallow_click(const event::ui_event event, bool& handled);
 
 public:
 	scrollbar_base* horizontal_scrollbar()
