@@ -266,6 +266,8 @@ struct preferences_list_defines
 	ADDPREF(tile_size)
 	/** whether a touch drag pans the map instead of drag-moving a unit */
 	ADDPREF(touch_drag_pans)
+	/** whether the on-screen touch joystick is the map-panning control */
+	ADDPREF(touch_joystick)
 	/** whether to enable accelerated animation speed */
 	ADDPREF(turbo)
 	/** how much to accelerate animation speed */
@@ -528,6 +530,7 @@ struct preferences_list_defines
 		theme,
 		tile_size,
 		touch_drag_pans,
+		touch_joystick,
 		turbo,
 		turbo_speed,
 		turn_bell,

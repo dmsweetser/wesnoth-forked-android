@@ -18,6 +18,7 @@
 
 #include "display.hpp"
 #include "events.hpp"
+#include "game_display.hpp"
 #include "game_config_manager.hpp"
 #include "gui/widgets/settings.hpp"
 #include "hotkey/command_executor.hpp"
@@ -402,6 +403,12 @@ void controller_base::play_slice()
 	uint8_t mouse_flags = sdl::get_mouse_state(&mousex, &mousey);
 
 	scrolling_ = handle_scroll(mousex, mousey, mouse_flags);
+
+	// Touch joystick: apply this frame's pan from the stick's current
+	// knob displacement, if a finger is holding it off-center.
+	if(game_display* gd = game_display::get_singleton()) {
+		gd->apply_touch_joystick_scroll();
+	}
 
 	map_location highlighted_hex = get_display().mouseover_hex();
 

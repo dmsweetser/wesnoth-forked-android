@@ -16,6 +16,8 @@
 
 #include "mouse_events.hpp"
 
+#include <cmath>
+
 #include "actions/attack.hpp"                // for battle_context, etc
 #include "actions/move.hpp"                  // for move_and_record
 #include "config.hpp"                        // for config
@@ -151,6 +153,34 @@ void mouse_handler::touch_motion(int x, int y, const bool browse, bool update, m
 		}
 	}
 
+	// Touch joystick: a gesture that starts on the stick is captured by
+	// it. The knob follows the finger (clamped to the base), the actual
+	// panning happens per-frame in controller_base::play_slice via
+	// game_display::apply_touch_joystick_scroll(), and the gesture never
+	// selects, highlights or drags a unit.
+	if(prefs::get().touch_joystick() && dragging_touch_ && is_dragging()) {
+		const point center = gui().touch_joystick_center();
+		const double start_dx = drag_from_.x - center.x;
+		const double start_dy = drag_from_.y - center.y;
+
+		if(std::hypot(start_dx, start_dy) <= gui().touch_joystick_base_radius()) {
+			if(dragging_started_) {
+				const point pos = sdl::get_mouse_location();
+				double kx = pos.x - center.x;
+				double ky = pos.y - center.y;
+				const double max_offset = gui().touch_joystick_base_radius() - gui().touch_joystick_knob_radius();
+				const double len = std::hypot(kx, ky);
+				if(len > max_offset) {
+					kx *= max_offset / len;
+					ky *= max_offset / len;
+				}
+				gui().set_touch_joystick_engaged(true,
+					point(static_cast<int>(std::lround(kx)), static_cast<int>(std::lround(ky))));
+			}
+			return;
+		}
+	}
+
 	// Not-so-smooth panning
 	const auto found_unit = find_unit(selected_hex_);
 	bool selected_hex_has_my_unit = found_unit.valid() && found_unit.get_shared_ptr()->side() == side_num_;
@@ -158,7 +188,11 @@ void mouse_handler::touch_motion(int x, int y, const bool browse, bool update, m
 	// the map, even when it starts on (or while) a unit is selected;
 	// touch_drag_end() then keeps the release from becoming a drag-move.
 	// Pan mode is a stronger form of the same rule: drags only ever pan.
-	if((browse || !found_unit.valid() || prefs::get().touch_drag_pans() || pan_mode_) && is_dragging() && dragging_started_) {
+	// While the touch joystick is present it is the camera control in
+	// normal play instead: map drags then pan only in browse mode or in
+	// pan mode (the pan-mode button keeps drag-pan there).
+	const bool joystick_on = prefs::get().touch_joystick();
+	if((browse || pan_mode_ || (!joystick_on && (!found_unit.valid() || prefs::get().touch_drag_pans()))) && is_dragging() && dragging_started_) {
 
 		point pos = sdl::get_mouse_location();
 		if(gui().map_area().contains(x, y)) {
@@ -1160,6 +1194,20 @@ void mouse_handler::move_action(bool browse)
 
 void mouse_handler::touch_drag_end(int x, int y, const bool browse)
 {
+	if(gui().touch_joystick_engaged()) {
+		// Releasing the stick stops the panning promptly and is not
+		// anything else — no selection, no drag-move.
+		gui().set_touch_joystick_engaged(false);
+		return;
+	}
+
+	if(prefs::get().touch_joystick()) {
+		// With the stick present, a map drag is not a camera move (the
+		// stick and pan mode are), and it is never a drag-move either:
+		// units are moved by tapping their destination hex.
+		return;
+	}
+
 	if(prefs::get().touch_drag_pans() || pan_mode_) {
 		// A finger drag panned the map (see touch_motion); releasing it
 		// must not be treated as a drag-move of the selected unit.
@@ -1175,6 +1223,16 @@ void mouse_handler::touch_action(const map_location touched_hex, bool browse)
 	if(pan_mode_) {
 		// Pan mode is look-around only: a tap selects nothing.
 		return;
+	}
+
+	if(prefs::get().touch_joystick()) {
+		// A tap on the stick itself is not a tap on the map hex beneath
+		// it: it selects nothing and issues no orders.
+		const point pos = sdl::get_mouse_location();
+		const point center = gui().touch_joystick_center();
+		if(std::hypot(pos.x - center.x, pos.y - center.y) <= gui().touch_joystick_base_radius()) {
+			return;
+		}
 	}
 
 	unit_map::iterator unit = find_unit(touched_hex);
