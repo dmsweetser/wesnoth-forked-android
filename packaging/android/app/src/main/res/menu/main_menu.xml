@@ -1,4 +1,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No multiplayer entries here by design: local network play
+         is entered from the game's own Multiplayer menu, not from
+         the launcher. -->
     <item
         android:id="@+id/mnuClear"
         android:title="Clear Gamedata"

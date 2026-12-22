@@ -119,6 +119,19 @@ void drop_down_menu::mouse_up_callback(bool&, bool&, const point& coordinate)
 
 	listbox& list = find_widget<listbox>("list", true);
 
+	/* A release that ends a touch scroll swipe is not a click. The list
+	 * tracks the gesture; without this guard the release would fall
+	 * through to the retval logic below and activate (or dismiss via)
+	 * whatever row the finger happens to lift off, making the menu
+	 * impossible to scroll with a finger. Leave the dialog open and let
+	 * the list's own click handler swallow the synthetic click, as in
+	 * other list dialogs. Mouse input never sets the flag, so desktop
+	 * behavior is unchanged.
+	 */
+	if(list.touch_gesture_scrolled()) {
+		return;
+	}
+
 	/* Disregard clicks on scrollbars and toggle buttons so the dropdown menu can be scrolled or have an embedded
 	 * toggle button selected without the menu closing.
 	 *

@@ -220,6 +220,82 @@ void game_display::scroll_to_leader(int side, SCROLL_TYPE scroll_type,bool force
 	}
 }
 
+bool game_display::touch_joystick_active() const
+{
+	return prefs::get().touch_joystick();
+}
+
+point game_display::touch_joystick_center() const
+{
+	const rect area = map_area();
+	// Bottom-left of the map area, inset far enough that the whole base
+	// stays clear of the map edge.
+	return point(area.x + 84, area.y + area.h - 84);
+}
+
+void game_display::set_touch_joystick_engaged(bool engaged, const point& knob_offset)
+{
+	joystick_engaged_ = engaged;
+	joystick_knob_ = engaged ? knob_offset : point();
+	if(!engaged) {
+		joystick_carry_x_ = 0.0;
+		joystick_carry_y_ = 0.0;
+	}
+}
+
+bool game_display::apply_touch_joystick_scroll()
+{
+	if(!joystick_engaged_) {
+		return false;
+	}
+
+	// Speed proportional to displacement: the knob can travel
+	// base_radius - knob_radius = 36 px, scaled to at most ~14 px of
+	// scrolling per frame. Sub-pixel remainders are carried so slow
+	// drags still accumulate into motion.
+	const double dx = joystick_knob_.x * 0.35 + joystick_carry_x_;
+	const double dy = joystick_knob_.y * 0.35 + joystick_carry_y_;
+	const int idx = static_cast<int>(dx);
+	const int idy = static_cast<int>(dy);
+	joystick_carry_x_ = dx - idx;
+	joystick_carry_y_ = dy - idy;
+
+	if(idx == 0 && idy == 0) {
+		return false;
+	}
+
+	scroll(point(idx, idy));
+	return true;
+}
+
+bool game_display::expose(const rect& region)
+{
+	const bool drawn = display::expose(region);
+
+	if(touch_joystick_active()) {
+		const point center = touch_joystick_center();
+		const int base_r = touch_joystick_base_radius();
+		const rect stick_rect(center.x - base_r, center.y - base_r, base_r * 2, base_r * 2);
+
+		if(region.overlaps(stick_rect)) {
+			// The stick is drawn straight onto the screen, so the map
+			// beneath it has to keep repainting or a scrolled-under
+			// frame would show through the translucent base.
+			invalidate_locations_in_rect(stick_rect);
+
+			draw::disc(center.x, center.y, base_r, color_t(18, 22, 36, 96));
+			draw::circle(center.x, center.y, base_r, color_t(190, 202, 228, 170));
+
+			const point knob = center + joystick_knob_;
+			const int knob_r = touch_joystick_knob_radius();
+			draw::disc(knob.x, knob.y, knob_r, color_t(205, 216, 240, 150));
+			draw::circle(knob.x, knob.y, knob_r, color_t(232, 240, 252, 210));
+		}
+	}
+
+	return drawn;
+}
+
 void game_display::update()
 {
 	display::update();

@@ -179,8 +179,12 @@ void mouse_handler_base::mouse_press(const SDL_MouseButtonEvent& event, const bo
 				auto dt = now - touch_timestamp;
 				if (dt > touch_time) {
 					if (!mouse_button_event(event, SDL_BUTTON_RIGHT, loc, true)) {
-						// BUG: This function won't do anything in the game, need right_mouse_up()
-						right_click(event.x, event.y, browse); // show_menu_ = true;
+						// A long-press is a right-click: raise the context
+						// menu the same way a right button release does.
+						// right_click() alone only computes whether a
+						// menu may be shown; right_mouse_up() is what
+						// actually sets show_menu_.
+						right_mouse_up(event.x, event.y, browse);
 					}
 				}
 			} else {
@@ -332,6 +336,11 @@ void mouse_handler_base::left_drag_end(int /*x*/, int /*y*/, const bool browse)
 	move_action(browse);
 }
 
+void mouse_handler_base::touch_drag_end(int x, int y, const bool browse)
+{
+	left_drag_end(x, y, browse);
+}
+
 void mouse_handler_base::mouse_wheel(int scrollx, int scrolly, bool browse)
 {
 	float x, y;
@@ -410,8 +419,7 @@ void mouse_handler_base::clear_dragging(const SDL_MouseButtonEvent& event, bool 
 
 		if(dragging_touch_) {
 			dragging_touch_ = false;
-			// Maybe to do: create touch_drag_end(). Do panning and what else there. OTOH, it's fine now.
-			left_drag_end(event.x, event.y, browse);
+			touch_drag_end(event.x, event.y, browse);
 		}
 
 		if(dragging_left_) {

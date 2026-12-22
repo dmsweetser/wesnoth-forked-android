@@ -71,6 +71,25 @@
 #endif
 #endif // !WESNOTH_PLATFORM(IOS)
 
+#ifdef __ANDROID__
+// Support for spawning the bundled wesnothd when hosting a network game
+// (see game_launcher::start_wesnothd): locating the app's native library
+// directory with dladdr(), probing the server port with asio, and giving
+// the child process its library path and working directory.
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#if BOOST_VERSION >= 108600
+#include <boost/process/v2/environment.hpp>
+#include <boost/process/v2/start_dir.hpp>
+#endif
+
+#include <dlfcn.h>
+#include <unistd.h>
+
+#include <cstring>
+#include <vector>
+#endif
+
 #include <algorithm> // for copy, max, min, stable_sort
 #include <new>
 #include <thread>
@@ -797,11 +816,98 @@ bool game_launcher::goto_editor()
 	return true;
 }
 
+#ifdef __ANDROID__
+namespace {
+
+/** dladdr() anchor: any function in libmain.so identifies its path. */
+void bundled_library_anchor()
+{
+}
+
+/**
+ * The directory the app's native libraries were extracted to
+ * (ApplicationInfo.nativeLibraryDir, in Java terms): the directory
+ * libmain.so itself was loaded from, and the one app-owned location
+ * Android permits executing binaries from. Empty on failure.
+ */
+std::string native_library_dir()
+{
+	Dl_info info{};
+	if(dladdr(reinterpret_cast<void*>(&bundled_library_anchor), &info) == 0 || info.dli_fname == nullptr) {
+		return "";
+	}
+
+	return filesystem::directory_name(info.dli_fname);
+}
+
+/**
+ * Whether a server is already accepting connections on the default
+ * wesnothd port on this device -- e.g. a daemon left over from an
+ * earlier host attempt, or one started outside the game. The
+ * client connects to localhost either way, so a second daemon would
+ * only be started to fail binding the port.
+ */
+bool local_server_listening()
+{
+	boost::asio::io_context io_context;
+	boost::asio::ip::tcp::socket socket(io_context);
+	boost::system::error_code ec;
+	socket.connect(boost::asio::ip::tcp::endpoint(boost::asio::ip::make_address("127.0.0.1"), 15000), ec);
+	return !ec;
+}
+
+/**
+ * The environment for the spawned wesnothd: the game's own environment
+ * with LD_LIBRARY_PATH pointing at the native library directory, which
+ * the daemon's bundled shared libraries are loaded from.
+ */
+std::vector<std::string> wesnothd_environment(const std::string& lib_dir)
+{
+	const std::string ld_key = "LD_LIBRARY_PATH=";
+	std::string ld_value = lib_dir;
+
+	std::vector<std::string> entries;
+	for(char** entry = environ; *entry != nullptr; ++entry) {
+		std::string kv = *entry;
+		if(kv.compare(0, ld_key.size(), ld_key) == 0) {
+			// Keep any existing value, behind the library directory.
+			ld_value += ":" + kv.substr(ld_key.size());
+			continue;
+		}
+		entries.push_back(kv);
+	}
+
+	entries.push_back(ld_key + ld_value);
+	return entries;
+}
+
+} // namespace
+#endif // __ANDROID__
+
 void game_launcher::start_wesnothd()
 {
 #if WESNOTH_PLATFORM(IOS)
 	throw game::mp_server_error("Starting MP server is not supported on iOS builds.");
 #else
+#ifdef __ANDROID__
+	// A server may already be running on this device (see
+	// local_server_listening). The client below connects to localhost
+	// either way, so there is nothing to start in that case.
+	if(local_server_listening()) {
+		LOG_GENERAL << "A multiplayer server is already listening on port 15000; not starting another one";
+		return;
+	}
+
+	// get_wesnothd_name() derives the daemon's location from the game
+	// executable's path. On Android that path is the app runtime, not
+	// the game, and there is no wesnothd next to it; the fallback below
+	// would never be found. The daemon bundled with the app lives next
+	// to libmain.so in the native library directory instead. A program
+	// name set through the preferences (the server search dialog) still
+	// takes precedence, as on other platforms.
+	const std::string lib_dir = native_library_dir();
+#endif
+
 	std::string wesnothd_program = "";
 	if(!prefs::get().get_mp_server_program_name().empty()) {
 		wesnothd_program = prefs::get().get_mp_server_program_name();
@@ -809,18 +915,50 @@ void game_launcher::start_wesnothd()
 		wesnothd_program = filesystem::get_wesnothd_name();
 	}
 
+#ifdef __ANDROID__
+	if(prefs::get().get_mp_server_program_name().empty() && !lib_dir.empty()) {
+		const std::string bundled = lib_dir + "/libwesnothd.so";
+		if(filesystem::file_exists(bundled)) {
+			wesnothd_program = bundled;
+		}
+	}
+#endif
+
 	std::string config = filesystem::get_user_data_dir() + "/lan_server.cfg";
 	if (!filesystem::file_exists(config)) {
 		// copy file if it isn't created yet
 		filesystem::write_file(config, filesystem::read_file(filesystem::get_wml_location("lan_server.cfg").value()));
 	}
 
+#ifdef __ANDROID__
+	// Apply the Android additions this config needs: the stock file leaves
+	// fifo_path at wesnothd's compile-time default under /var/run,
+	// which does not exist on Android, and leaves replay saving on.
+	// Appended only when missing, so an existing config keeps working.
+	if(filesystem::read_file(config).find("fifo_path") == std::string::npos) {
+		const std::string additions =
+			"\n# Android: admin FIFO in app-owned storage; no replay files.\n"
+			"fifo_path=\"" + filesystem::get_user_data_dir() + "/socket\"\n"
+			"save_replays=\"false\"\n";
+		filesystem::write_file(config, additions, std::ios_base::binary | std::ios_base::app);
+	}
+#endif
+
 	LOG_GENERAL << "Starting wesnothd";
 	try
 	{
 #if BOOST_VERSION >= 108600
 		boost::asio::io_context io_context;
+#ifdef __ANDROID__
+		// The daemon needs its bundled libraries findable and a writable
+		// working directory: LD_LIBRARY_PATH set to the native
+		// library directory, cwd in app-owned storage.
+		auto c = boost::process::v2::process{io_context, wesnothd_program, { "-c", config },
+			boost::process::v2::process_start_dir{filesystem::get_user_data_dir()},
+			boost::process::v2::process_environment{wesnothd_environment(lib_dir)}};
+#else
 		auto c = boost::process::v2::process{io_context, wesnothd_program, { "-c", config }};
+#endif
 #else
 #ifndef _WIN32
 		boost::process::child c(wesnothd_program, "-c", config);

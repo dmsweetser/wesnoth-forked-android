@@ -28,6 +28,7 @@
 #include "sdl/rect.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <string_view>
 
@@ -81,6 +82,9 @@ scrollbar_container::scrollbar_container(
 	, content_grid_(nullptr)
 	, content_(nullptr)
 	, content_visible_area_()
+	, touch_gesture_active_(false)
+	, touch_gesture_distance_(0)
+	, touch_gesture_scrolled_(false)
 {
 	connect_signal<event::SDL_KEY_DOWN>(
 		std::bind(&scrollbar_container::signal_handler_sdl_key_down, this, std::placeholders::_2, std::placeholders::_3, std::placeholders::_5, std::placeholders::_6));
@@ -109,6 +113,39 @@ scrollbar_container::scrollbar_container(
 						std::placeholders::_5,
 						std::placeholders::_6),
 			event::dispatcher::back_post_child);
+
+	connect_signal<event::SDL_TOUCH_DOWN>(
+			std::bind(&scrollbar_container::signal_handler_sdl_touch_down,
+						this,
+						std::placeholders::_2,
+						std::placeholders::_3,
+						std::placeholders::_5),
+			event::dispatcher::back_post_child);
+
+	connect_signal<event::SDL_TOUCH_UP>(
+			std::bind(&scrollbar_container::signal_handler_sdl_touch_up,
+						this,
+						std::placeholders::_2,
+						std::placeholders::_3),
+			event::dispatcher::back_post_child);
+
+	// A click that is the release of a touch-scroll gesture must not
+	// reach the content (it would e.g. select the listbox row the swipe
+	// started on). Vetoing has to happen in the pre-child phase, before
+	// the target widget's own click handler runs.
+	connect_signal<event::LEFT_BUTTON_CLICK>(
+			std::bind(&scrollbar_container::signal_handler_swallow_click,
+						this,
+						std::placeholders::_2,
+						std::placeholders::_3),
+			event::dispatcher::back_pre_child);
+
+	connect_signal<event::LEFT_BUTTON_DOUBLE_CLICK>(
+			std::bind(&scrollbar_container::signal_handler_swallow_click,
+						this,
+						std::placeholders::_2,
+						std::placeholders::_3),
+			event::dispatcher::back_pre_child);
 }
 
 void scrollbar_container::layout_initialize(const bool full_initialization)
@@ -1208,12 +1245,60 @@ void scrollbar_container::signal_handler_sdl_wheel_right(const event::ui_event e
 }
 
 void
+scrollbar_container::signal_handler_sdl_touch_down(const event::ui_event event,
+											   bool& /*handled*/,
+											   const point& /*position*/)
+{
+	DBG_GUI_E << LOG_HEADER << event << ".";
+
+	// A new touch gesture starts here: reset the movement tracking. Any
+	// pending scroll-suppression belongs to the previous gesture, whose
+	// synthetic click has already been delivered (or vetoed) by now.
+	touch_gesture_active_ = true;
+	touch_gesture_distance_ = 0;
+	touch_gesture_scrolled_ = false;
+}
+
+void
+scrollbar_container::signal_handler_sdl_touch_up(const event::ui_event event, bool& /*handled*/)
+{
+	DBG_GUI_E << LOG_HEADER << event << ".";
+
+	// The gesture is over, but touch_gesture_scrolled_ must survive
+	// until the synthetic mouse click for this release arrives (or the
+	// next touch down resets it).
+	touch_gesture_active_ = false;
+}
+
+void
+scrollbar_container::signal_handler_swallow_click(const event::ui_event event, bool& handled)
+{
+	DBG_GUI_E << LOG_HEADER << event << ".";
+
+	if(touch_gesture_scrolled_) {
+		// This click is the finger release of a scroll gesture, not a
+		// tap: swallow it so it cannot select/activate the content, and
+		// consume the flag so a later genuine tap is unaffected.
+		touch_gesture_scrolled_ = false;
+		handled = true;
+	}
+}
+
+void
 scrollbar_container::signal_handler_sdl_touch_motion(const event::ui_event event,
 													 bool& handled,
 													 const point& /*position*/,
 													 const point& distance)
 {
 	DBG_GUI_E << LOG_HEADER << event << ".";
+
+	if(touch_gesture_active_) {
+		// ~10 logical px of travel is a scroll, not a tap.
+		touch_gesture_distance_ += std::abs(distance.x) + std::abs(distance.y);
+		if(touch_gesture_distance_ > 10) {
+			touch_gesture_scrolled_ = true;
+		}
+	}
 
 	bool is_scrollbar_moved = false;
 

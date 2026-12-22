@@ -62,6 +62,37 @@ public:
 	void scroll_to_leader(int side, SCROLL_TYPE scroll_type = ONSCREEN,bool force = true);
 
 	/**
+	 * Touch joystick: an on-screen stick in the bottom-left of the map
+	 * area, drawn while the touch_joystick preference is set (the Android
+	 * build seeds it on). While it is present it is the camera control in
+	 * normal play: dragging the knob pans continuously, speed following
+	 * the displacement, and map drags no longer pan (see mouse_events).
+	 * The state lives here so both the mouse handler (capture) and
+	 * controller_base::play_slice (per-frame panning) can reach it.
+	 */
+	virtual bool expose(const rect& region) override;
+
+	/** Whether the touch joystick is enabled by preference. */
+	bool touch_joystick_active() const;
+
+	/** Center of the stick's base, in screen coordinates. */
+	point touch_joystick_center() const;
+
+	int touch_joystick_base_radius() const { return 62; }
+	int touch_joystick_knob_radius() const { return 26; }
+
+	/** Records the stick's engagement and knob offset from its center. */
+	void set_touch_joystick_engaged(bool engaged, const point& knob_offset = point());
+
+	bool touch_joystick_engaged() const { return joystick_engaged_; }
+
+	/**
+	 * Applies one frame of joystick panning from the current knob
+	 * offset. Returns true if the view actually scrolled.
+	 */
+	bool apply_touch_joystick_scroll();
+
+	/**
 	 * Function to display a location as selected.
 	 *
 	 * If a unit is in the location, and there is no unit in the currently
@@ -254,6 +285,12 @@ private:
 	pathfind::marked_route flash_fade_route_;
 	std::chrono::steady_clock::time_point flash_fade_route_start_time_;
 	bool flash_fade_route_active_;
+
+	// Touch joystick state (see the public joystick methods above).
+	bool joystick_engaged_ = false;
+	point joystick_knob_;
+	double joystick_carry_x_ = 0.0;
+	double joystick_carry_y_ = 0.0;
 
 	void update_flash_fade_route();
 

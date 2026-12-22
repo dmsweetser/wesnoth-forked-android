@@ -21,7 +21,21 @@
 		<Space
 			android:layout_width="wrap_content"
 			android:layout_height="40dp"/>
-		
+
+		<!-- Unofficial-port notice, shown on the launcher so nobody
+		     mistakes this build for the official Wesnoth app. -->
+		<TextView
+			android:layout_width="wrap_content"
+			android:layout_height="wrap_content"
+			android:gravity="center"
+			android:text="@string/unofficial_notice"
+			android:textColor="@color/white"
+			android:textSize="14sp"/>
+
+		<Space
+			android:layout_width="wrap_content"
+			android:layout_height="10dp"/>
+
 		<TextView
 			android:id="@+id/download_msg"
 			android:layout_width="wrap_content"

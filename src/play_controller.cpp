@@ -573,7 +573,13 @@ void play_controller::do_init_side()
 
 	init_side_end();
 
-	if(!is_skipping_replay() && current_team().get_scroll_to_leader()) {
+	// The is_skipping_actions() term extends the skip_ai_moves preference
+	// to the turn-start leader scroll: that preference already suppresses
+	// the recruit/recall and movement displays during AI turns (the other
+	// camera yanks), so with it set the view stays where the player left
+	// it for the whole AI turn. With it unset (the stock default) nothing
+	// changes here.
+	if(!is_skipping_replay() && !is_skipping_actions() && current_team().get_scroll_to_leader()) {
 		gui_->scroll_to_leader(current_side(), game_display::ONSCREEN, false);
 	}
 }

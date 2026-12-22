@@ -31,6 +31,7 @@
 #include <SDL3/SDL_events.h>
 
 #include <cassert>
+#include <cmath>
 
 /**
  * @todo The items below are not implemented yet.
@@ -58,6 +59,28 @@ namespace gui2
 
 namespace event
 {
+
+namespace
+{
+
+/**
+ * Finger event coordinates reach this handler already converted to
+ * logical canvas pixels: the event pump runs every event through
+ * SDL_ConvertEventToRenderCoordinates, which maps the normalized touch
+ * position into render space. What must not happen here is truncating
+ * the floats to ints: positions survive that, but the per-event motion
+ * deltas of a real finger drag are often below one logical pixel
+ * (small physical steps at a high report rate, scaled down by the
+ * pixel scale), so truncation rounded nearly every delta to 0 and
+ * GUI2 touch scrolling — e.g. in scrollbar_container — never moved.
+ * Round to the nearest pixel instead.
+ */
+point finger_point(const float x, const float y)
+{
+	return point(static_cast<int>(std::lround(x)), static_cast<int>(std::lround(y)));
+}
+
+} // namespace
 
 /***** Static data. *****/
 static std::unique_ptr<class sdl_event_handler> handler_ = nullptr;
@@ -469,21 +492,21 @@ void sdl_event_handler::handle_event(const SDL_Event& event)
 		case SDL_EVENT_FINGER_MOTION:
 			{
 				touch_motion(
-					point(event.tfinger.x, event.tfinger.y),
-					point(event.tfinger.dx, event.tfinger.dy)
+					finger_point(event.tfinger.x, event.tfinger.y),
+					finger_point(event.tfinger.dx, event.tfinger.dy)
 				);
 			}
 			break;
 
 		case SDL_EVENT_FINGER_UP:
 			{
-				touch_up(point(event.tfinger.x, event.tfinger.y));
+				touch_up(finger_point(event.tfinger.x, event.tfinger.y));
 			}
 			break;
 
 		case SDL_EVENT_FINGER_DOWN:
 			{
-				touch_down(point(event.tfinger.x, event.tfinger.y));
+				touch_down(finger_point(event.tfinger.x, event.tfinger.y));
 			}
 			break;
 

@@ -27,12 +27,14 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -67,7 +69,7 @@ import androidx.documentfile.provider.DocumentFile;
 
 public class InitActivity extends Activity {
 	private final static String MANIFEST_URL =
-		"https://sourceforge.net/projects/wesnoth/files/wesnoth/wesnoth-%s/android-data/manifest.txt/download";
+		"https://github.com/dmsweetser/wesnoth-forked-android/releases/download/data-%s/manifest.txt";
 
 	private File dataDir;
 	private Properties status = new Properties();
@@ -85,7 +87,9 @@ public class InitActivity extends Activity {
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
 		initMainDataDir();
-		
+
+		seedMobileUiPreferences();
+
 		status = initStatusFile(new File(dataDir, "status.properties"));
 
 		initSettingsMenu();
@@ -151,6 +155,13 @@ public class InitActivity extends Activity {
 			Log.d("Manifest", "Last Modified: " + lastModified);
 			Log.d("Manifest", "Packages: " + packages.toString());
 
+			// The manifest drives game data downloads only. There
+			// is deliberately no check here for a newer APK: the
+			// app does not self-update — new app versions arrive
+			// as fresh APK installs (store or manual) — so this
+			// launcher's only network job is fetching the game
+			// data the APK does not carry.
+
 			status.setProperty("manifest.modified", "" + lastModified);
 			Log.d("Manifest", "Fetched and loaded successfully");
 		} catch (Exception e) {
@@ -182,6 +193,13 @@ public class InitActivity extends Activity {
 			PopupMenu settingsMenu = new PopupMenu(InitActivity.this, btnSettings);
 			settingsMenu.getMenuInflater().inflate(R.menu.main_menu, settingsMenu.getMenu());
 			settingsMenu.setOnMenuItemClickListener(menuItem -> {
+				// Local multiplayer is deliberately not offered
+				// here: it is entered from the game's own
+				// Multiplayer menu (hosting spawns the bundled
+				// wesnothd from within the game; joining uses
+				// the in-game Connect dialog), matching
+				// upstream's model. The launcher stays a data
+				// downloader and game starter only.
 				if (menuItem.getItemId() == R.id.mnuClear) {
 					// TODO do the deleting in another thread
 					showClearDataDialog(dataDir);
@@ -244,6 +262,226 @@ public class InitActivity extends Activity {
 			dataDir.mkdir();
 		}
 		Log.d("InitActivity", "Creating " + dataDir);
+	}
+
+	// ------------------------------------------------------------------
+	// Panel ("mobile") UI defaults
+	// ------------------------------------------------------------------
+
+	private static final String MOBILE_UI_MARKER_FILE = ".mobile_ui_migrated";
+	private static final String MOBILE_UI_MARKER_FILE_V2 = ".mobile_ui_migrated_v2";
+	private static final String MOBILE_UI_MARKER_FILE_V3 = ".mobile_ui_migrated_v3";
+	private static final String MOBILE_UI_MARKER_FILE_V4 = ".mobile_ui_migrated_v4";
+	private static final String MOBILE_UI_MARKER_FILE_V5 = ".mobile_ui_migrated_v5";
+
+	/**
+	 * Points the engine at the panel ("mobile") GUI theme and at the
+	 * pixel scale its layouts are authored for (scale 3 since v3 of
+	 * the panel UI; the matching engine change that makes that scale
+	 * reachable on Android is unit U3-scale in the port's design
+	 * notes). The engine's preferences file lives in the user data
+	 * directory, next to the gamedata folder.
+	 *
+	 * Seeding is versioned by marker files (a marker key inside the
+	 * preferences file itself would not survive, since the engine
+	 * rewrites that file from its known attributes):
+	 *
+	 * - v3 marker absent: the v4 hardening runs once, ahead of the
+	 *   older migrations below. The v2 compare-and-set bump left
+	 *   installs stranded when their preferences no longer matched
+	 *   the exact seeded values it compared against (a device was
+	 *   seen still running at pixel scale 2 with the default theme,
+	 *   its title screen falling back to the centered layout whose
+	 *   tip text overlaps). So this pass seeds unconditionally:
+	 *   gui2_theme, pixel_scale and auto_pixel_scale are rewritten
+	 *   to the panel values whatever the file currently holds (an
+	 *   existing key's line is replaced in whatever format it was
+	 *   written; a missing key is inserted), and every other line
+	 *   is kept untouched. The v3 and v2 markers are then written,
+	 *   so this pass -- like every migration before it -- runs
+	 *   exactly once and never overrides a choice made afterwards.
+	 * - v2 marker present: seeding already ran; never touch the
+	 *   preferences again, so a theme or scale the user later picks
+	 *   in Preferences is never overridden.
+	 * - v1 marker present (a v2-panel install): the scale bump is
+	 *   compare-and-set -- pixel_scale moves 2 -> 3 only if it is
+	 *   still exactly the value v1 seeded. The theme key is left
+	 *   alone either way: a user who switched back to the default
+	 *   theme is not forced back. The v2 marker is written
+	 *   regardless, so the bump is attempted exactly once.
+	 * - No marker: a fresh install (no preferences file yet) or a
+	 *   pre-panel install gets the full seed.
+	 *
+	 * Independently of the panel migrations, the v4 marker gates a
+	 * one-time gameplay seed (v5 of the panel UI): tile_size=100 --
+	 * the engine's own starting-zoom preference, one zoom level above
+	 * the default 72, so units start one step larger. Like every
+	 * migration here it runs exactly once; afterwards the engine owns
+	 * the value (manual zoom changes rewrite tile_size itself) and it
+	 * is never overridden.
+	 */
+	private void seedMobileUiPreferences() {
+		File userDir = getExternalFilesDir(null);
+		if (userDir == null) {
+			return;
+		}
+
+		File prefsFile = new File(userDir, "preferences");
+		File markerFileV1 = new File(userDir, MOBILE_UI_MARKER_FILE);
+		File markerFileV2 = new File(userDir, MOBILE_UI_MARKER_FILE_V2);
+		File markerFileV3 = new File(userDir, MOBILE_UI_MARKER_FILE_V3);
+		File markerFileV4 = new File(userDir, MOBILE_UI_MARKER_FILE_V4);
+		File markerFileV5 = new File(userDir, MOBILE_UI_MARKER_FILE_V5);
+		try {
+			if (!markerFileV5.exists()) {
+				// One-time gameplay seed (v5 of the panel UI):
+				// skip_ai_moves=true, so the camera stays where the
+				// player left it during AI turns instead of being
+				// pulled to the enemy leader and its recruits; and
+				// touch_joystick=true, so the on-screen stick is the
+				// camera control in normal play (map drags no longer
+				// pan; movement stays tap-select, tap-destination).
+				// Runs exactly once, like every migration here; the
+				// player can change both in Preferences afterwards and
+				// the seed never overrides that.
+				List<String> lines = prefsFile.exists()
+						? Files.readAllLines(prefsFile.toPath())
+						: new ArrayList<String>();
+				Map<String, String> cameraValues = new LinkedHashMap<>();
+				cameraValues.put("skip_ai_moves", "true");
+				cameraValues.put("touch_joystick", "true");
+				writePreferencesValues(prefsFile, lines, cameraValues);
+				markerFileV5.createNewFile();
+			}
+			if (!markerFileV4.exists()) {
+				List<String> lines = prefsFile.exists()
+						? Files.readAllLines(prefsFile.toPath())
+						: new ArrayList<String>();
+				Map<String, String> gameplayValues = new LinkedHashMap<>();
+				gameplayValues.put("tile_size", "100");
+				writePreferencesValues(prefsFile, lines, gameplayValues);
+				markerFileV4.createNewFile();
+			}
+			if (!markerFileV3.exists()) {
+				if (!prefsFile.exists()) {
+					writeMobileUiPreferences(prefsFile, new ArrayList<String>());
+				} else {
+					writeMobileUiPreferences(prefsFile, Files.readAllLines(prefsFile.toPath()));
+				}
+				markerFileV3.createNewFile();
+				markerFileV2.createNewFile();
+				return;
+			}
+			if (markerFileV2.exists()) {
+				return;
+			}
+			if (!prefsFile.exists()) {
+				writeMobileUiPreferences(prefsFile, new ArrayList<String>());
+			} else if (markerFileV1.exists()) {
+				bumpSeededPixelScale(prefsFile, Files.readAllLines(prefsFile.toPath()));
+			} else {
+				writeMobileUiPreferences(prefsFile, Files.readAllLines(prefsFile.toPath()));
+			}
+			markerFileV2.createNewFile();
+		} catch (IOException ioe) {
+			Log.e("InitActivity", "Failed to seed mobile UI preferences", ioe);
+		}
+	}
+
+	/**
+	 * The v1 -> v3 scale bump: rewrites the preferences file with
+	 * pixel_scale=3 only if the current value is exactly the "2" the
+	 * v1 seed wrote. Any other value (or a missing key) means the
+	 * user changed it themselves and the file is left byte-identical.
+	 */
+	private void bumpSeededPixelScale(File prefsFile, List<String> existingLines) throws IOException {
+		StringBuilder out = new StringBuilder();
+		boolean bumped = false;
+		for (String line : existingLines) {
+			String value = preferenceValue(line, "pixel_scale");
+			if (!bumped && value != null && value.equals("2")) {
+				out.append("pixel_scale=3\n");
+				bumped = true;
+			} else {
+				out.append(line).append('\n');
+			}
+		}
+		if (!bumped) {
+			return;
+		}
+		try (FileOutputStream prefsStream = new FileOutputStream(prefsFile)) {
+			prefsStream.write(out.toString().getBytes(StandardCharsets.UTF_8));
+		}
+	}
+
+	/** The value a line assigns to the given key, or null if it assigns another. */
+	private String preferenceValue(String line, String key) {
+		String trimmed = line.trim();
+		if (!trimmed.startsWith(key)) {
+			return null;
+		}
+		int i = key.length();
+		while (i < trimmed.length() && (trimmed.charAt(i) == ' ' || trimmed.charAt(i) == '\t')) {
+			i++;
+		}
+		if (i >= trimmed.length() || trimmed.charAt(i) != '=') {
+			return null;
+		}
+		return trimmed.substring(i + 1).trim();
+	}
+
+	/**
+	 * Writes the preferences file with the mobile UI keys set, keeping
+	 * every unrelated existing line untouched. Values use the engine's
+	 * own serialization format (strings quoted, numbers and booleans
+	 * bare), matching what the engine itself writes for these keys.
+	 */
+	private void writeMobileUiPreferences(File prefsFile, List<String> existingLines) throws IOException {
+		Map<String, String> mobileValues = new LinkedHashMap<>();
+		mobileValues.put("gui2_theme", "\"mobile\"");
+		mobileValues.put("pixel_scale", "3");
+		mobileValues.put("auto_pixel_scale", "false");
+
+		writePreferencesValues(prefsFile, existingLines, mobileValues);
+	}
+
+	/**
+	 * Writes the preferences file with the given keys set to the given
+	 * values, keeping every unrelated existing line untouched. An
+	 * existing key's line is dropped and the key re-appended with its
+	 * new value; a missing key is simply appended.
+	 */
+	private void writePreferencesValues(File prefsFile, List<String> existingLines, Map<String, String> values) throws IOException {
+		StringBuilder out = new StringBuilder();
+		for (String line : existingLines) {
+			if (!isPreferenceLine(line, values)) {
+				out.append(line).append('\n');
+			}
+		}
+		for (Map.Entry<String, String> entry : values.entrySet()) {
+			out.append(entry.getKey()).append('=').append(entry.getValue()).append('\n');
+		}
+
+		try (FileOutputStream prefsStream = new FileOutputStream(prefsFile)) {
+			prefsStream.write(out.toString().getBytes(StandardCharsets.UTF_8));
+		}
+	}
+
+	/** True if the line assigns one of the given top-level preference keys. */
+	private boolean isPreferenceLine(String line, Map<String, String> keys) {
+		String trimmed = line.trim();
+		for (String key : keys.keySet()) {
+			if (trimmed.startsWith(key)) {
+				int i = key.length();
+				while (i < trimmed.length() && (trimmed.charAt(i) == ' ' || trimmed.charAt(i) == '\t')) {
+					i++;
+				}
+				if (i < trimmed.length() && trimmed.charAt(i) == '=') {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private void initialize() {
@@ -341,7 +579,7 @@ public class InitActivity extends Activity {
 				&& new File(dataDir, "images").exists())
 			{
 				// Launch Wesnoth
-				runOnUiThread(() -> launchWesnoth());
+				runOnUiThread(() -> startWesnothActivity());
 			} else {
 				runOnUiThread(() -> {
 					new AlertDialog.Builder(this)
@@ -356,7 +594,7 @@ public class InitActivity extends Activity {
 		});
 	}
 
-	private void launchWesnoth() {
+	private void startWesnothActivity() {
 		getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 		TextView progressText = findViewById(R.id.download_msg);
 		progressText.setText("Launching Wesnoth...");

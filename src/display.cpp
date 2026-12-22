@@ -838,6 +838,13 @@ void display::create_buttons()
 	std::vector<std::shared_ptr<gui::button>> menu_work;
 	std::vector<std::shared_ptr<gui::button>> action_work;
 
+	// Android port: where the touch joystick is enabled (seeded on by
+	// the Android launcher; off by default on desktop) the top-bar
+	// button labels use the regular button font instead of the small
+	// one — at phone size the small labels were hard to read.
+	const int button_font_size = prefs::get().touch_joystick()
+		? font::SIZE_15 : font::SIZE_BUTTON_SMALL;
+
 	DBG_DP << "creating menu buttons...";
 	for(const auto& menu : theme_.menus()) {
 		if(!menu.is_button()) {
@@ -845,7 +852,7 @@ void display::create_buttons()
 		}
 
 		auto b = std::make_shared<gui::button>(menu.title(), gui::button::TYPE_PRESS, menu.image(),
-			gui::button::DEFAULT_SPACE, true, menu.overlay(), font::SIZE_BUTTON_SMALL);
+			gui::button::DEFAULT_SPACE, true, menu.overlay(), button_font_size);
 
 		DBG_DP << "drawing button " << menu.get_id();
 		b->set_id(menu.get_id());
@@ -863,7 +870,7 @@ void display::create_buttons()
 	DBG_DP << "creating action buttons...";
 	for(const auto& action : theme_.actions()) {
 		auto b = std::make_shared<gui::button>(action.title(), string_to_button_type(action.type()),
-			action.image(), gui::button::DEFAULT_SPACE, true, action.overlay(), font::SIZE_BUTTON_SMALL);
+			action.image(), gui::button::DEFAULT_SPACE, true, action.overlay(), button_font_size);
 
 		DBG_DP << "drawing button " << action.get_id();
 		b->set_id(action.get_id());

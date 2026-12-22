@@ -238,3 +238,8 @@ widgets_tested.log
 
 # fontfig cache directory
 LOCAL_APPDATA_FONTCONFIG_CACHE
+# Android release signing material for this port must never be
+# committed; the keystore lives outside the repo.
+packaging/android/app/wesnoth.keystore
+*.keystore
+keystore.properties

@@ -93,6 +93,22 @@ mouse_motion::mouse_motion(widget& owner, const dispatcher::queue_position queue
 			std::placeholders::_6),
 		queue_position);
 
+	owner.connect_signal<event::SDL_TOUCH_DOWN>(
+		std::bind(&mouse_motion::signal_handler_sdl_touch_down_up,
+			this,
+			std::placeholders::_2,
+			std::placeholders::_3,
+			std::placeholders::_5),
+		queue_position);
+
+	owner.connect_signal<event::SDL_TOUCH_UP>(
+		std::bind(&mouse_motion::signal_handler_sdl_touch_down_up,
+			this,
+			std::placeholders::_2,
+			std::placeholders::_3,
+			std::placeholders::_5),
+		queue_position);
+
 	owner_.connect_signal<event::SDL_WHEEL_UP>(
 		std::bind(&mouse_motion::signal_handler_sdl_wheel,
 			this,
@@ -200,6 +216,27 @@ void mouse_motion::signal_handler_sdl_touch_motion(
 	} else {
 		if(widget* mouse_over = owner_.find_at(coordinate, true)) {
 			owner_.fire(event, *mouse_over, coordinate, distance);
+		}
+	}
+	handled = true;
+}
+
+void mouse_motion::signal_handler_sdl_touch_down_up(
+	const event::ui_event event, bool& handled, const point& coordinate)
+{
+	DBG_GUI_E << LOG_HEADER << event << ".";
+
+	// Route touch down/up to the widget under the finger, the same way
+	// touch motion is routed above. Until now these signals were fired
+	// only on the window itself, so widgets (e.g. scrollbar_container,
+	// which tracks touch gestures) never learned where a touch started
+	// or ended.
+	if(mouse_captured_) {
+		assert(mouse_focus_);
+		owner_.fire(event, *mouse_focus_, coordinate);
+	} else {
+		if(widget* mouse_over = owner_.find_at(coordinate, true)) {
+			owner_.fire(event, *mouse_over, coordinate);
 		}
 	}
 	handled = true;

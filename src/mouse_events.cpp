@@ -16,6 +16,8 @@
 
 #include "mouse_events.hpp"
 
+#include <cmath>
+
 #include "actions/attack.hpp"                // for battle_context, etc
 #include "actions/move.hpp"                  // for move_and_record
 #include "config.hpp"                        // for config
@@ -30,6 +32,7 @@
 #include "map/map.hpp"                       // for gamemap
 #include "pathfind/teleport.hpp"             // for get_teleport_locations, etc
 #include "play_controller.hpp"               // for playing_side, set_button_state
+#include "preferences/preferences.hpp"       // for prefs
 #include "replay_helper.hpp"
 #include "scripting/game_lua_kernel.hpp"
 #include "sound.hpp"
@@ -149,16 +152,66 @@ void mouse_handler::touch_motion(int x, int y, const bool browse, bool update, m
 		}
 	}
 
+	// Touch joystick: a gesture that starts on the stick is captured by
+	// it. The knob follows the finger (clamped to the base), the actual
+	// panning happens per-frame in controller_base::play_slice via
+	// game_display::apply_touch_joystick_scroll(), and the gesture never
+	// selects, highlights or drags a unit. It also leaves any existing
+	// selection exactly as it was: panning the camera is not an order,
+	// and because every part of a stick gesture is consumed (here, in
+	// touch_action, in touch_drag_end and in the long-press guards in
+	// right_click_show_menu / controller_base::long_touch_callback), a
+	// selected unit can never be ordered around by a pan either. An
+	// earlier version cleared the selection on grab; that made the
+	// select -> pan -> act handoff clumsy, so the selection now simply
+	// survives the pan.
+	if(prefs::get().touch_joystick() && dragging_touch_ && is_dragging()) {
+		const point center = gui().touch_joystick_center();
+		const double start_dx = drag_from_.x - center.x;
+		const double start_dy = drag_from_.y - center.y;
+
+		if(std::hypot(start_dx, start_dy) <= gui().touch_joystick_base_radius()) {
+			if(dragging_started_) {
+				// Engaging the stick only moves the camera: the current
+				// selection (if any) is deliberately left untouched —
+				// the gesture is consumed whole, so the selected unit
+				// receives no orders from it.
+				const point pos = sdl::get_mouse_location();
+				double kx = pos.x - center.x;
+				double ky = pos.y - center.y;
+				const double max_offset = gui().touch_joystick_base_radius() - gui().touch_joystick_knob_radius();
+				const double len = std::hypot(kx, ky);
+				if(len > max_offset) {
+					kx *= max_offset / len;
+					ky *= max_offset / len;
+				}
+				gui().set_touch_joystick_engaged(true,
+					point(static_cast<int>(std::lround(kx)), static_cast<int>(std::lround(ky))));
+			}
+			return;
+		}
+	}
+
 	// Not-so-smooth panning
 	const auto found_unit = find_unit(selected_hex_);
 	bool selected_hex_has_my_unit = found_unit.valid() && found_unit.get_shared_ptr()->side() == side_num_;
-	if((browse || !found_unit.valid()) && is_dragging() && dragging_started_) {
+	// A finger drag on the map does not pan it in normal play: the
+	// touch joystick is the camera control (with the minimap and the
+	// arrow keys), and a map drag never becomes a drag-move either
+	// (see touch_drag_end). Only browse mode — watching a replay or
+	// observing — keeps the stock drag-pan.
+	if(browse && is_dragging() && dragging_started_) {
 
+		point pos = sdl::get_mouse_location();
 		if(gui().map_area().contains(x, y)) {
-			point pos = sdl::get_mouse_location();
 			gui().scroll(drag_from_ - pos);
-			drag_from_ = pos;
 		}
+		// Keep the pan anchor on the finger even while it is outside the
+		// map area (e.g. slid over the sidebar). Updating drag_from_ only
+		// inside the map area used to apply the whole distance travelled
+		// outside in a single scroll when the finger re-entered, making
+		// the view leap — often straight into a map corner.
+		drag_from_ = pos;
 		return;
 	}
 
@@ -856,6 +909,20 @@ pathfind::marked_route mouse_handler::get_route(const unit* un, map_location go_
 
 bool mouse_handler::right_click_show_menu(int x, int y, const bool /*browse*/)
 {
+	// A touch that rests long enough is synthesized into a right-click
+	// on release (mouse_handler_base::mouse_press). If that touch began
+	// on the touch joystick, the stick owns it: it must not raise the
+	// context menu for the hex beneath the stick. (drag_from_ still
+	// holds the press position here — a long-press by definition never
+	// became a drag, so it was never updated.) The matching guard for
+	// the timer-driven menu is in controller_base::long_touch_callback.
+	if(prefs::get().touch_joystick()) {
+		const point center = gui().touch_joystick_center();
+		if(std::hypot(drag_from_.x - center.x, drag_from_.y - center.y) <= gui().touch_joystick_base_radius()) {
+			return false;
+		}
+	}
+
 	if(selected_hex_.valid() || unselected_reach_) {
 		unselected_reach_ = false;
 		return false;
@@ -928,7 +995,12 @@ void mouse_handler::select_or_action(bool browse)
 		select_hex(last_hex_, false);
 	}
 #ifdef __ANDROID__
-	else if (clicked_u && clicked_u->side() != side_num_) {
+	else if (clicked_u && clicked_u->side() != side_num_
+		&& !current_unit_attacks_from(last_hex_).valid()) {
+		// Touch has no hover, so tapping an enemy selects it for
+		// inspection — but only when the selected unit cannot attack
+		// it. When an attack is possible the tap means "attack", so
+		// fall through to move_action() as a mouse click would.
 		select_hex(last_hex_, false);
 	}
 #endif
@@ -1132,8 +1204,36 @@ void mouse_handler::move_action(bool browse)
 	}
 }
 
+void mouse_handler::touch_drag_end(int /*x*/, int /*y*/, const bool /*browse*/)
+{
+	if(gui().touch_joystick_engaged()) {
+		// Releasing the stick stops the panning promptly and is not
+		// anything else — no selection, no drag-move.
+		gui().set_touch_joystick_engaged(false);
+		return;
+	}
+
+	// A touch drag on the map never becomes a drag-move. The base
+	// implementation would act at the release hex (a move or attack
+	// of the selected unit); in this input model units are moved by
+	// tapping their destination hex, and the camera is moved with
+	// the touch joystick, the minimap or the arrow keys — so a map
+	// drag simply ends here. Taps never reach this function: a press
+	// that does not pass the drag threshold goes to touch_action.
+}
+
 void mouse_handler::touch_action(const map_location touched_hex, bool browse)
 {
+	if(prefs::get().touch_joystick()) {
+		// A tap on the stick itself is not a tap on the map hex beneath
+		// it: it selects nothing and issues no orders.
+		const point pos = sdl::get_mouse_location();
+		const point center = gui().touch_joystick_center();
+		if(std::hypot(pos.x - center.x, pos.y - center.y) <= gui().touch_joystick_base_radius()) {
+			return;
+		}
+	}
+
 	unit_map::iterator unit = find_unit(touched_hex);
 #ifdef __ANDROID__
 	if(touched_hex.valid() && unit.valid() && !unit->get_hidden()) {

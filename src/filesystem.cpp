@@ -52,6 +52,14 @@
 
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
+
+// This file is part of libwesnoth_core, which is also linked by programs that
+// do not link SDL (e.g. wesnothd). Redeclare the one SDL function used in
+// this file as a weak symbol so those links succeed with the symbol
+// resolving to null; set_user_data_dir() checks for its presence before
+// calling it. When SDL is linked (the game client), the reference binds to
+// the real function exactly as before.
+extern "C" __attribute__((weak)) const char* SDL_GetAndroidExternalStoragePath(void);
 #endif
 
 #ifdef _WIN32
@@ -759,7 +767,19 @@ void set_user_data_dir(std::string newprefdir)
 			newprefdir = "~/.wesnoth" + get_version_path_suffix();
 		}
 #elif defined(__ANDROID__)
-		newprefdir = SDL_GetAndroidExternalStoragePath();
+		// SDL_GetAndroidExternalStoragePath is a weak symbol (see the top of
+		// this file): it is absent in programs that link libwesnoth_core
+		// without SDL, such as wesnothd, and it may also return null. Fall
+		// back to a relative directory in those cases, mirroring the
+		// generic branch's last resort below.
+		if(SDL_GetAndroidExternalStoragePath) {
+			if(const char* sdl_storage_path = SDL_GetAndroidExternalStoragePath()) {
+				newprefdir = sdl_storage_path;
+			}
+		}
+		if(newprefdir.empty()) {
+			newprefdir = ".wesnoth" + get_version_path_suffix();
+		}
 #else
 		const char* h = std::getenv("HOME");
 		std::string home = h ? h : "";

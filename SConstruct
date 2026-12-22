@@ -363,6 +363,10 @@ if env["prereqs"]:
         if env["PLATFORM"] == 'win32':
             conf.env.Append(LIBS = ["libws2_32"])
             have_libpthread = True
+        elif env["PLATFORM"] == 'android':
+            # Android's bionic libc includes the pthread functions;
+            # there is no separate libpthread to link against.
+            have_libpthread = True
         else:
             have_libpthread = conf.CheckLib("pthread")
         return have_libpthread & \

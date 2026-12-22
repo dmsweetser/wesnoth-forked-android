@@ -18,6 +18,7 @@
 
 #include "display.hpp"
 #include "events.hpp"
+#include "game_display.hpp"
 #include "game_config_manager.hpp"
 #include "gui/widgets/settings.hpp"
 #include "hotkey/command_executor.hpp"
@@ -79,7 +80,22 @@ void controller_base::long_touch_callback(int x, int y)
 		int threshold = get_mouse_handler_base().drag_threshold();
 		bool yes_actually_dragging = dx * dx + dy * dy >= threshold * threshold;
 
-		if(!yes_actually_dragging
+		// A touch that began on the touch joystick belongs to the stick:
+		// resting a finger on it (parked there before a pan, say) must
+		// not pop the context menu for the hex beneath it. (x, y) are
+		// the coordinates the finger went down at, bound when this
+		// timer was started. The matching guard for the right-click
+		// synthesized on release is in
+		// mouse_handler::right_click_show_menu.
+		bool touch_on_joystick = false;
+		if(game_display* gd = game_display::get_singleton()) {
+			if(gd->touch_joystick_active()) {
+				const point center = gd->touch_joystick_center();
+				touch_on_joystick = std::hypot(x - center.x, y - center.y) <= gd->touch_joystick_base_radius();
+			}
+		}
+
+		if(!yes_actually_dragging && !touch_on_joystick
 		   && (mouse_state & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) != 0)
 		{
 			show_menu(get_display().get_theme().context_menu(), { static_cast<int>(x_now), static_cast<int>(y_now) }, true);
@@ -402,6 +418,12 @@ void controller_base::play_slice()
 	uint8_t mouse_flags = sdl::get_mouse_state(&mousex, &mousey);
 
 	scrolling_ = handle_scroll(mousex, mousey, mouse_flags);
+
+	// Touch joystick: apply this frame's pan from the stick's current
+	// knob displacement, if a finger is holding it off-center.
+	if(game_display* gd = game_display::get_singleton()) {
+		gd->apply_touch_joystick_scroll();
+	}
 
 	map_location highlighted_hex = get_display().mouseover_hex();
 
