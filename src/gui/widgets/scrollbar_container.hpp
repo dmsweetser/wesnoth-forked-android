@@ -115,6 +115,19 @@ public:
 	/** See @ref widget::set_visible_rectangle. */
 	virtual void set_visible_rectangle(const rect& rectangle) override;
 
+	/**
+	 * Whether the latest touch gesture passed the scroll threshold, i.e.
+	 * was a swipe rather than a tap. Stays true until the synthetic
+	 * click the gesture produces has been swallowed, so handlers that
+	 * run earlier in the release chain (e.g. a drop-down menu's
+	 * front-of-queue mouse-up handler) can tell a swipe's release from
+	 * a genuine click. Mouse input never sets it.
+	 */
+	bool touch_gesture_scrolled() const
+	{
+		return touch_gesture_scrolled_;
+	}
+
 	/***** ***** ***** inherited ****** *****/
 
 	/** See @ref styled_widget::get_active. */
