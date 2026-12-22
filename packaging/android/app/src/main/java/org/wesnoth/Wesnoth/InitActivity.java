@@ -337,6 +337,7 @@ public class InitActivity extends Activity {
 	private static final String MOBILE_UI_MARKER_FILE_V2 = ".mobile_ui_migrated_v2";
 	private static final String MOBILE_UI_MARKER_FILE_V3 = ".mobile_ui_migrated_v3";
 	private static final String MOBILE_UI_MARKER_FILE_V4 = ".mobile_ui_migrated_v4";
+	private static final String MOBILE_UI_MARKER_FILE_V5 = ".mobile_ui_migrated_v5";
 
 	/**
 	 * Points the engine at the panel ("mobile") GUI theme and at the
@@ -397,7 +398,28 @@ public class InitActivity extends Activity {
 		File markerFileV2 = new File(userDir, MOBILE_UI_MARKER_FILE_V2);
 		File markerFileV3 = new File(userDir, MOBILE_UI_MARKER_FILE_V3);
 		File markerFileV4 = new File(userDir, MOBILE_UI_MARKER_FILE_V4);
+		File markerFileV5 = new File(userDir, MOBILE_UI_MARKER_FILE_V5);
 		try {
+			if (!markerFileV5.exists()) {
+				// One-time gameplay seed (v5 of the panel UI):
+				// skip_ai_moves=true, so the camera stays where the
+				// player left it during AI turns instead of being
+				// pulled to the enemy leader and its recruits; and
+				// touch_joystick=true, so the on-screen stick is the
+				// camera control in normal play (map drags no longer
+				// pan; movement stays tap-select, tap-destination).
+				// Runs exactly once, like every migration here; the
+				// player can change both in Preferences afterwards and
+				// the seed never overrides that.
+				List<String> lines = prefsFile.exists()
+						? Files.readAllLines(prefsFile.toPath())
+						: new ArrayList<String>();
+				Map<String, String> cameraValues = new LinkedHashMap<>();
+				cameraValues.put("skip_ai_moves", "true");
+				cameraValues.put("touch_joystick", "true");
+				writePreferencesValues(prefsFile, lines, cameraValues);
+				markerFileV5.createNewFile();
+			}
 			if (!markerFileV4.exists()) {
 				List<String> lines = prefsFile.exists()
 						? Files.readAllLines(prefsFile.toPath())
